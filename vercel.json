@@ -1,0 +1,33 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "functions": {
+    "api/stockroom.js": {
+      "maxDuration": 60
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/:scope(auth|inventory)/:path*",
+      "destination": "/api/stockroom?__stockroom_route=/api/:scope/:path*"
+    },
+    {
+      "source": "/api/cron/overdue",
+      "destination": "/api/stockroom?__stockroom_route=/api/cron/overdue"
+    },
+    {
+      "source": "/login",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/workspace",
+      "destination": "/index.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/overdue",
+      "schedule": "0 0 * * *"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+.loan-browser { display: grid; gap: clamp(16px,2.7vw,26px); padding: clamp(11px,2.1vw,22px); }
+.loan-list-header, .loan-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.loan-list-header { justify-content: space-between; }
+.loan-list-header h2 { font-size: 1.18rem; font-weight: 740; }
+.loan-list-header p { color: var(--muted); font-size: .83rem; }
+.loan-tools .ws-search { flex: 1 1 15rem; max-width: 31rem; }
+.loan-filter[aria-pressed="true"] { color: var(--cyan-bright); border-color: var(--cyan); background: #59a9da22; }
+.loan-browser .ws-status { white-space: normal; }
+.loan-browser .ws-status[data-status="Overdue"] { color: var(--danger); border-color: #f9a3964f; background: #d2736326; }
+.ws-dialog .ws-btn[data-danger="true"] { color: var(--danger); border-color: #ffa39b77; background: #a9463b37; }
+.ws-dialog .ws-btn[data-danger="true"]:enabled:hover { background: #a9463b60; }

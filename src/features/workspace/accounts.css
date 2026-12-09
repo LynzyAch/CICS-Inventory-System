@@ -1,0 +1,11 @@
+.accounts-browser { display: grid; gap: clamp(16px,2.7vw,26px); padding: clamp(11px,2.1vw,22px); }
+.accounts-heading, .accounts-filters {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px;
+}
+.accounts-heading { justify-content: space-between; }
+.accounts-heading h2 { font-size: 1.18rem; font-weight: 740; }
+.accounts-heading p, .accounts-note { color: var(--muted); font-size: .83rem; }
+.accounts-note { margin-bottom: 12px; }
+.accounts-filters .ws-search { flex: 1 1 16rem; max-width: 34rem; }
+.accounts-results .ws-status { white-space: normal; }
+.accounts-results .ws-status[data-status="Pending approval"] { color: var(--pending); background: #c8924927; border-color: #e9ae6456; }

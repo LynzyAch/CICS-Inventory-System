@@ -1,0 +1,29 @@
+.admin-history { display: grid; gap: clamp(16px,2.5vw,26px); padding: clamp(11px,2.1vw,22px); }
+.history-groups { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap: 8px; }
+.history-group {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: .45rem;
+  min-height: 54px; padding: .55rem .65rem; border: 1px solid var(--line); border-radius: 10px;
+  background: #0f1928; color: var(--muted); text-align: left; font-size: .83rem; font-weight: 660;
+  transition: background-color .18s ease, border-color .18s ease;
+}
+.history-group svg, .history-group strong { color: var(--cyan); }
+.history-group strong { font-variant-numeric: tabular-nums; }
+.history-group:hover { background: #18304a; color: var(--ink); }
+.history-group[aria-pressed="true"] { background: #163452; border-color: var(--cyan); color: var(--ink); }
+.history-header, .history-filters { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: 10px; }
+.history-header { justify-content: space-between; }
+.history-header h2 { font-size: 1.18rem; font-weight: 740; }
+.history-header p { color: var(--muted); font-size: .81rem; }
+.history-filters .ws-search { flex: 1 1 15rem; max-width: 32rem; }
+.history-filters select { min-height: 44px; max-width: 100%; }
+.ws-status.history-status { white-space: normal; }
+.history-status[data-tone="positive"] { color: var(--positive); border-color: #8bdfb64d; background: #56bb9223; }
+.history-status[data-tone="info"] { color: var(--cyan-bright); border-color: var(--edge); background: #59a9da2b; }
+.history-status[data-tone="pending"] { color: var(--pending); border-color: #e9ae6456; background: #c8924927; }
+.history-status[data-tone="danger"] { color: var(--danger); border-color: #f9a3964f; background: #d2736326; }
+@media (max-width: 400px) {
+  .history-groups { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .history-group { grid-template-columns: minmax(0,1fr) auto; }
+  .history-group svg { display: none; }
+  .history-filters select { flex: 1; }
+}

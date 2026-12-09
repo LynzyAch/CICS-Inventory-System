@@ -1,0 +1,35 @@
+.reports-workspace { display: grid; gap: clamp(14px,2.4vw,24px); padding: clamp(12px,2.5vw,24px); }
+.report-types { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.report-type, .reports-card, .report-metrics > div {
+  min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: #0e1929;
+}
+.report-type {
+  display: flex; align-items: flex-start; gap: .65rem; padding: 13px; text-align: left;
+  transition: background-color .18s ease, border-color .18s ease;
+}
+.report-type:is(:enabled:hover,[aria-pressed="true"]) { border-color: var(--cyan); background: #15314c; }
+.report-type strong, .report-type small { display: block; }
+.report-type small { margin-top: .22rem; color: var(--muted); font-size: .8rem; }
+.report-type-icon {
+  display: grid; place-items: center; width: 38px; height: 38px; flex: none;
+  border-radius: 9px; background: #a0e0ef1c; color: var(--cyan-bright);
+}
+.reports-card { padding: clamp(12px,2vw,21px); }
+.reports-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap: 11px; min-width: 0; }
+.reports-card > .ws-btn { margin-top: 12px; }
+.report-help, .report-preview-header p, .report-preview-tools p, .report-pagination span { color: var(--muted); font-size: .82rem; }
+.report-help { margin-top: .6rem; }
+.generated-report { display: grid; gap: 12px; min-width: 0; }
+.report-preview-header, .report-preview-tools, .report-pagination { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.report-preview-header, .report-pagination { justify-content: space-between; }
+.report-preview-header h2 { font-size: 1.18rem; font-weight: 740; }
+.report-preview-tools .ws-search { flex: 1 1 14rem; max-width: 31rem; }
+.report-summary { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: stretch; gap: 10px; }
+.report-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.report-metrics > div { display: grid; align-content: center; gap: .18rem; padding: 10px; }
+.report-metrics dt { color: var(--muted); font-size: .8rem; }
+.report-metrics dd { font-size: clamp(1.1rem,2vw,1.5rem); font-weight: 720; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.reports-workspace .report-chart li { grid-template-columns: minmax(84px,1fr) minmax(30px,2fr) auto; }
+@media (max-width: 760px) {
+  .report-types, .report-summary { grid-template-columns: minmax(0,1fr); }
+}

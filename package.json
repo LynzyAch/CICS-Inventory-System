@@ -1,0 +1,30 @@
+{
+  "name": "soft-eng-system",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "start": "node --env-file-if-exists=.env.local server/index.js",
+    "test:inventory": "node --env-file-if-exists=.env.local --test server/inventory.integration.test.js",
+    "auth:check": "node --env-file-if-exists=.env.local server/manage-authentication.js check",
+    "auth:create-account": "node --env-file-if-exists=.env.local server/manage-authentication.js create-account"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.0",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "mongodb": "^7.9.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sweetalert2": "^11.26.26"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.1"
+  }
+}

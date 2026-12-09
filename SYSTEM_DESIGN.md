@@ -1,0 +1,83 @@
+# Faculty Inventory System
+
+Stockroom implements the CICS faculty inventory design in *Lab Activity 8, Milestone Submission 2*. MongoDB Atlas stores the records. The web app uses one sign-in page and opens the workspace assigned to the account.
+
+## Roles and requirements
+
+| Requirement | Implemented workflow |
+| --- | --- |
+| FR-01 · Login | Active Faculty, Custodian and Admin accounts sign in with their email or username and password. The server reads the role from the account on each authenticated request. |
+| FR-02 · Account management | Only Admins manage other accounts, including registration approval, role assignment, assisted recovery, deactivation and deletion. |
+| FR-03–05 · Inventory management | Admins and Custodians create, edit and delete equipment and supplies. Deleted items move to the inventory archive. Retirement requires a reason, preserves history and is blocked while units are on loan. |
+| FR-06–07 · Availability and search | Faculty search available equipment by name, description, code, category or storage location. |
+| FR-08 · Request | Faculty choose an item, quantity, pickup date, return date and purpose. A pending request leaves available stock unchanged. |
+| FR-09 · Decision | Custodians and Admins can approve or reject. Approval checks current stock, records the reviewer and confirmed dates, and moves units from available to borrowed. A rejected request retains the reason. |
+| FR-10 · Return | Faculty close their own loans and record usable, damaged and missing quantities. Admins and Custodians review incidents, record or waive fines, and handle returns for deletion follow-up. |
+| FR-11 · Reports | Admins and Custodians generate inventory, borrowing and stock movement reports with CSV export. |
+
+The signed-off role decision for this implementation gives approval authority to both Custodians and Admins. The written borrowing flow assigns approval to the Custodian, while the class diagram and the department's earlier rule also assign it to the Admin. School Administration is the sponsor. Faculty are the only borrowers.
+
+## Stock records
+
+Each inventory record has a unique code, one category, one primary storage location, a unit, a reorder threshold and optional suppliers. Use a unique code and opening quantity of one for an individually tagged asset. Pooled equipment and consumables can use larger quantities. Admins and Custodians record supply releases, receipts, damage and count corrections with a reason.
+
+| MongoDB collection | Contents |
+| --- | --- |
+| Authentication | Accounts, password hashes and expiring sessions |
+| InventoryDirectory | Categories, storage locations and supplier contact details |
+| InventoryItems | Available, borrowed, damaged and missing balances, plus retirement status |
+| StockRequests | Faculty requests, decisions, loan dates, returns and fine assessments |
+| InventoryTransactions | Dated movements with an item snapshot, actor, quantity and reason |
+| InventorySubmissions | Submission references used to recognize retried writes |
+
+Approval records the loan immediately. A return closes the full loan and restores only usable units. Balances, requests and their stock movements commit together. Approval and return history remains accessible after an item is retired.
+
+## First use
+
+1. Run `npm run dev -- --host 127.0.0.1` in the project folder and open the displayed URL. Sign in with an existing Admin account.
+2. In **Accounts**, create a Custodian account and accounts for verified faculty. In **Directory**, Admins and Custodians can manage categories, storage locations and suppliers.
+3. As an Admin or Custodian, choose **Inventory → Add item**. Record the item code, opening quantity and low-stock threshold.
+4. Faculty can now find the equipment and submit requests. Custodians and Admins review them in **Requests & loans**.
+
+## Source folders
+
+The VS Code Explorer groups frontend screens under `src/features/auth`, `src/features/landing` and `src/features/workspace`. Shared UI lives in `src/components`, theme and scrollbar styles in `src/styles`, and modal feedback in `src/lib`. Server routes, MongoDB access and test scripts remain under `server`.
+
+## Verification and operation
+
+`npm run build` creates the production web app. `npm start` serves the built app and API on port 3001 by default. Set the server-side `MONGODB_URI` for the StockRoom Atlas database. Use HTTPS with production secure cookies when hosting the app.
+
+`npm run test:inventory` exercises the requirements against a new, isolated database on the configured Atlas cluster or MongoDB replica set. The test account used by the database connection needs permission to create and remove the temporary collections. The suite checks concurrent approvals, repeat submissions, role restrictions, stock balances, returns, fines and reports.
+
+The final isolated integration run covered 63 HTTP requests. The median was 249 ms, the 95th percentile was 1.10 seconds and the maximum was 2.10 seconds on the development connection. Browser checks also covered login for all roles, a mobile faculty request, approval, a damaged return, an incident decision, CSV export and sign-out.
+
+The three-second responsiveness target must be assessed on the school's network with representative records and concurrent users. Official-hours availability depends on deployment and uptime monitoring. Mobile applications, purchasing and online payments are outside the milestone scope.
+
+## Registration and recovery
+
+Visitors register from **Sign up**. An Admin opens **Accounts → Approve**, verifies the applicant, selects a role, and activates the account. Existing email-only accounts receive a username based on their email local part. Admins can see and edit usernames in Accounts.
+
+**Forgot password** sends the registered email and reason to the recovery inbox through EmailJS. After verifying the request, an Admin uses **Accounts → Recovery** to generate a 30-minute single-use code and replies to the account’s registered email address. The user opens **Forgot password → Enter recovery code** to choose a new password. A successful reset invalidates previous sessions.
+
+The landing page **Contact & support** form uses the separate general-contact EmailJS service and template. Keep the two service/template pairs and shared public key in the project's `.env.local`. In each EmailJS template, set **To Email** to the intended department inbox and **Reply-To** to `{{reply_to}}`. For recovery email, the supplied template's screenshot block can be removed because the form collects only email and reason.
+
+## Overdue email reminders
+
+Use an EmailJS sender account in **Server-side** mode for overdue reminders. The existing browser-based contact and recovery forms use their current EmailJS configuration. For the overdue template, copy the [message HTML](server/email-templates/overdue-reminder.html) into the content editor, set **To Email** to `{{to_email}}` and use a subject such as **Stockroom overdue reminder | {{item_code}}**.
+
+Set these variables in the server environment or the project's `.env.local` file and restart Stockroom. Use the credentials for the server-side sender account and keep the private key out of version control.
+
+- `EMAILJS_OVERDUE_SERVICE_ID`
+- `EMAILJS_OVERDUE_TEMPLATE_ID`
+- `EMAILJS_OVERDUE_PUBLIC_KEY`
+- `EMAILJS_OVERDUE_PRIVATE_KEY`
+
+While Stockroom is running, it checks for open loans past their return date in Philippine time. It sends one reminder per loan and due date to the active faculty member's current registered address. Requests in **Overdue** show the timestamp after EmailJS accepts a reminder.
+
+Admins can force-delete accounts. Admins and Custodians can force-delete requests with active loans or incidents. Force-deleting an account revokes its sessions and cancels its pending requests. Force-deleting a request removes it from the regular lists and borrowing reports. Open loans and incidents remain under **Requests & loans → Deletion follow-up** so an Admin or Custodian can record the physical return or resolve the incident. Stock changes only when the return is recorded. An active borrower receives an inbox notice when staff remove their request. Their Active Loans view still shows equipment they need to return, and borrowing history shows the recorded return and any fine.
+
+## Vercel deployment
+
+Import this GitHub repository into Vercel as a Vite project. The build publishes the frontend and routes authentication and inventory requests through the Stockroom Node.js function. Set `MONGODB_URI` as a sensitive Production environment variable and configure the `VITE_EMAILJS_*` variables for the contact and recovery forms. Vercel builds those public EmailJS values into the frontend.
+
+Optional overdue reminders on Vercel use a daily cron run around 8:00 a.m. Philippine time. Enable them by setting the server-only overdue EmailJS settings and a dedicated `CRON_SECRET`. The local and standalone server continues to check for reminders once a minute when enabled.

@@ -1,0 +1,61 @@
+.admin-directory { display: grid; gap: clamp(18px,3vw,30px); padding: clamp(12px,2.5vw,24px); }
+.directory-groups, .directory-records { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,16rem),1fr)); gap: 12px; }
+.directory-group, .directory-record {
+  --directory-accent: #a0e0ef;
+  --directory-glow: #005a9c57;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 100% 0%,var(--directory-glow),transparent 82%), #0e1827;
+}
+[data-kind="location"] :is(.directory-record), .directory-group[data-kind="location"] { --directory-accent: #aee8c9; --directory-glow: #34795d50; }
+[data-kind="supplier"] :is(.directory-record), .directory-group[data-kind="supplier"] { --directory-accent: #e5cefe; --directory-glow: #7052a056; }
+.directory-group {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; justify-items: start; align-items: start;
+  gap: 6px 8px; padding: 14px; text-align: left;
+  transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+.directory-icon {
+  display: grid; place-items: center; width: 41px; height: 41px; flex: none;
+  border-radius: 11px; color: var(--directory-accent);
+  border: 1px solid var(--line); background: #bddaff12;
+}
+.directory-group[aria-pressed="true"] { border-color: var(--directory-accent); box-shadow: 0 0 20px var(--directory-glow); }
+.directory-group strong { grid-column: 2; grid-row: 1; align-self: center; color: var(--directory-accent); font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.directory-group-name { grid-column: 1/-1; font-size: 1rem; font-weight: 730; }
+.directory-group-description { grid-column: 1/-1; color: var(--muted); font-size: .8rem; }
+.directory-heading, .directory-tools { display: flex; gap: 8px 12px; justify-content: space-between; flex-wrap: wrap; align-items: center; }
+.directory-heading { margin-bottom: 12px; }
+.directory-heading h2 { font-size: clamp(1.15rem,2vw,1.45rem); font-weight: 740; }
+.directory-tools { margin-bottom: 12px; }
+.directory-tools .ws-search { flex: 1 1 14rem; max-width: 30rem; }
+.directory-results { margin-bottom: 10px; color: var(--muted); font-size: .82rem; }
+.directory-records { align-items: start; animation: directory-arrive .25s ease-out; }
+.directory-record { padding: 14px; transition: border-color .18s ease, box-shadow .18s ease; }
+.directory-record header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.directory-record h3 { font-size: 1rem; font-weight: 730; overflow-wrap: anywhere; }
+.directory-details { display: grid; gap: .45rem; margin-bottom: 12px; }
+.directory-details dt, .directory-items li small, .directory-items p { color: var(--muted); font-size: .79rem; }
+.directory-details dd { font-size: .86rem; overflow-wrap: anywhere; }
+.directory-details a { color: var(--cyan-bright); text-decoration: underline; }
+.directory-items { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.directory-items summary { min-height: 44px; display: flex; align-items: center; gap: 8px; color: var(--directory-accent); font-size: .86rem; cursor: pointer; }
+.directory-items summary::-webkit-details-marker { display: none; }
+.directory-items summary::after { content: ''; width: 7px; height: 7px; margin: 0 4px 4px auto; border-right: 1px solid; border-bottom: 1px solid; transform: rotate(45deg); transition: transform .18s ease; }
+.directory-items[open] summary::after { transform: translateY(4px) rotate(225deg); }
+.directory-items ul { display: grid; gap: 8px; padding: 0 0 12px 24px; }
+.directory-items p { padding: 0 0 12px 24px; }
+.directory-items li { display: grid; overflow-wrap: anywhere; }
+.directory-items li strong { font-size: .85rem; }
+.directory-record footer { display: flex; justify-content: flex-end; margin-top: 10px; }
+.directory-empty .ws-btn { margin-top: .5rem; }
+@keyframes directory-arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@media (hover: hover) and (pointer: fine) {
+  .directory-group:hover { border-color: var(--directory-accent); transform: translateY(-2px); }
+  .directory-record:hover { border-color: var(--directory-accent); box-shadow: 0 0 18px var(--directory-glow); }
+  .directory-items summary:hover { text-decoration: underline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .directory-records { animation: none; }
+  .directory-group:hover { transform: none; }
+}

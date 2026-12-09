@@ -1,0 +1,19 @@
+.inbox-messages { display:grid; gap:12px; }
+.inbox-message,.loan-review-summary { padding:clamp(12px,2vw,19px); border:1px solid var(--line); border-radius:12px; background:#101c2c; }
+.inbox-message { display:grid; gap:9px; min-width:0; }
+.inbox-message[data-unread="true"] { border-inline-start:3px solid var(--cyan); }
+.inbox-message-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+.inbox-message-heading > div { min-width:0; overflow-wrap:anywhere; }
+.inbox-message h3,.loan-review-summary h3 { color:var(--ink); font-size:1.02rem; font-weight:730; }
+.inbox-message-heading p { color:var(--cyan-bright); font-size:.86rem; }
+.inbox-new { color:var(--cyan); background:#59a9da27; border:1px solid var(--edge); border-radius:20px; padding:.12rem .5rem; font-size:.73rem; }
+.inbox-meta,.inbox-terms dt,.loan-review-summary dt { color:var(--muted); font-size:.8rem; }
+.inbox-note { white-space:pre-wrap; overflow-wrap:anywhere; }
+.inbox-terms-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:8px; }
+.inbox-terms { background:#37567325; border-radius:9px; padding:.6rem .8rem; overflow-wrap:anywhere; }
+.inbox-terms h4 { font-size:.87rem; font-weight:700; margin-bottom:.35rem; }
+.inbox-terms dl,.loan-review-summary dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem .65rem; }
+.loan-review-summary dl { margin-top:.5rem; overflow-wrap:anywhere; }
+.inbox-terms dd,.loan-review-summary dd { font-size:.84rem; }
+.inbox-message .ws-btn { justify-self:start; }
+.ws-nav-count { margin-inline-start:auto; flex:none; border-radius:12px; padding:.08rem .45rem; font-size:.71rem; font-weight:750; color:var(--cyan-bright); background:#59a9da32; }

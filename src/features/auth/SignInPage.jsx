@@ -3,6 +3,7 @@ import { Icon } from '../../components/Icons.jsx'
 import { Brand } from '../../components/Brand.jsx'
 import equipmentPhoto from '../../assets/stockroom-equipment-robotics.jpg'
 import { AccountAccessForm, accessCopy, accessLink } from './AccountAccessForm.jsx'
+import { AdminInvitationForm } from './AdminInvitationForm.jsx'
 import './sign-in.css'
 
 const roleLabels = { admin: 'Admin', faculty: 'Faculty', custodian: 'Custodian' }
@@ -64,7 +65,7 @@ export default function AuthenticationScreen() {
         return response.json()
       }).then(data => {
         if (session.signal.aborted) return
-        if (data.user) {
+        if (data.user && mode !== 'admin-invite') {
           cancelRoleCheck()
           clearCredentials(form.current)
           window.location.replace(destination)
@@ -220,7 +221,9 @@ export default function AuthenticationScreen() {
             <button className="button button-primary auth-submit" type="submit" disabled={busy}>
               {busy ? <><Spinner /> Signing in…</> : <>Sign in <Icon name="arrow" size={18} /></>}
             </button>
-          </form> : <AccountAccessForm mode={mode} />}
+          </form> : mode === 'admin-invite'
+            ? <AdminInvitationForm fromLink recovery={new URLSearchParams(location.search).get('intent') === 'recovery'}/>
+            : <AccountAccessForm mode={mode} />}
           <nav className="auth-links" aria-label="Account access">
             {mode !== 'login' && <a href={accessLink('login')}>Sign in</a>}
             {mode === 'login' && <><a href={accessLink('register')}>Sign up</a><a href={accessLink('forgot')}>Forgot password?</a></>}

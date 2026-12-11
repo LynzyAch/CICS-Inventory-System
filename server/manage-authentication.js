@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
+import { AdminInvitationIssueError, issueAdminInvitation } from './admin-invitations.js'
 import { createAuthenticationStore, hashPassword, isRole, normalizeEmail, normalizeUsername, validPassword } from './authentication-store.js'
 
 async function readPassword() {
@@ -28,8 +29,11 @@ async function main() {
   const [command, rawEmail, role, rawUsername] = process.argv.slice(2)
   const email = normalizeEmail(rawEmail)
   const username = normalizeUsername(rawUsername ?? email?.split('@')[0])
-  if (command !== 'check' && (command !== 'create-account' || !email || !username || !isRole(role))) {
-    console.error('Usage: npm run auth:create-account -- name@college.edu faculty|custodian|admin [username]')
+  const isInvitation = command === 'invite-admin' && email && ['create','recover'].includes(role || 'create')
+  const isAccount = command === 'create-account' && email && username && isRole(role)
+  if (command !== 'check' && !isAccount && !isInvitation) {
+    console.error('Usage: npm run auth:invite-admin -- name@college.edu create|recover')
+    console.error('       npm run auth:create-account -- name@college.edu faculty|custodian|admin [username]')
     process.exitCode = 1
     return
   }
@@ -47,6 +51,28 @@ async function main() {
     if (command === 'check') {
       const count = await collection.countDocuments({ kind: 'account' })
       console.log('Connected to StockRoom.Authentication. Login accounts: ' + count)
+      return
+    }
+
+    if (isInvitation) {
+      try {
+        const origin = new URL(process.env.STOCKROOM_PUBLIC_ORIGIN || 'https://cics-inventory-system.vercel.app')
+        if (origin.username || origin.password || (origin.protocol !== 'https:' &&
+          !(origin.protocol === 'http:' && ['localhost','127.0.0.1'].includes(origin.hostname)))) {
+          throw new AdminInvitationIssueError('Set STOCKROOM_PUBLIC_ORIGIN to a trusted HTTPS site or a loopback development address.')
+        }
+        const recovery = role === 'recover'
+        const link = new URL('/login',origin)
+        link.searchParams.set('mode','admin-invite')
+        if (recovery) link.searchParams.set('intent','recovery')
+        const token = await issueAdminInvitation(collection,{ email,recovery })
+        link.hash = new URLSearchParams({ invite:token }).toString()
+        console.log('Private one-use invitation for ' + email + ' (expires in 30 minutes):')
+        console.log(link.href)
+      } catch (error) {
+        console.error(error instanceof AdminInvitationIssueError ? error.message : 'Could not issue the Admin invitation. Check the database connection and public Stockroom URL.')
+        process.exitCode = 1
+      }
       return
     }
 

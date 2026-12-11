@@ -23,7 +23,7 @@ Each inventory record has a unique code, one category, one primary storage locat
 
 | MongoDB collection | Contents |
 | --- | --- |
-| Authentication | Accounts, password hashes and expiring sessions |
+| Authentication | Accounts, password hashes, expiring sessions and Admin invitations |
 | InventoryDirectory | Categories, storage locations and supplier contact details |
 | InventoryItems | Available, borrowed, damaged and missing balances, plus retirement status |
 | StockRequests | Faculty requests, decisions, loan dates, returns and fine assessments |
@@ -39,6 +39,17 @@ Approval records the loan immediately. A return closes the full loan and restore
 3. As an Admin or Custodian, choose **Inventory → Add item**. Record the item code, opening quantity and low-stock threshold.
 4. Faculty can now find the equipment and submit requests. Custodians and Admins review them in **Requests & loans**.
 
+## Admin invitations
+
+An authorized operator with Stockroom database access can issue a private link from the project terminal even when all Admins are locked out. Verify the recipient and their authorization before issuing a link.
+
+- Create an Admin account for an unused address with `npm run auth:invite-admin -- new-admin@example.edu create`.
+- Recover an active Admin account with `npm run auth:invite-admin -- current-admin@example.edu recover`. This keeps the existing account and signs out its previous sessions.
+
+Send the link privately to the verified address. The recipient can open it directly or tap the Stockroom logo in the landing-page footer three times and paste the link into the form. Each link is tied to its recipient, expires after 30 minutes, and can be used once. Issuing a new link for the same address replaces the previous link. The recipient enters a password of at least 12 characters twice.
+
+The command uses the published Stockroom URL by default. Set `STOCKROOM_PUBLIC_ORIGIN` in the operator environment when issuing links for a different trusted site.
+
 ## Source folders
 
 The VS Code Explorer groups frontend screens under `src/features/auth`, `src/features/landing` and `src/features/workspace`. Shared UI lives in `src/components`, theme and scrollbar styles in `src/styles`, and modal feedback in `src/lib`. Server routes, MongoDB access and test scripts remain under `server`.
@@ -48,6 +59,8 @@ The VS Code Explorer groups frontend screens under `src/features/auth`, `src/fea
 `npm run build` creates the production web app. `npm start` serves the built app and API on port 3001 by default. Set the server-side `MONGODB_URI` for the StockRoom Atlas database. Use HTTPS with production secure cookies when hosting the app.
 
 `npm run test:inventory` exercises the requirements against a new, isolated database on the configured Atlas cluster or MongoDB replica set. The test account used by the database connection needs permission to create and remove the temporary collections. The suite checks concurrent approvals, repeat submissions, role restrictions, stock balances, returns, fines and reports.
+
+`node --env-file-if-exists=.env.local --test server/admin-invitations.integration.test.js` checks invitation expiry, concurrent redemption and recovery using an isolated database.
 
 The final isolated integration run covered 63 HTTP requests. The median was 249 ms, the 95th percentile was 1.10 seconds and the maximum was 2.10 seconds on the development connection. Browser checks also covered login for all roles, a mobile faculty request, approval, a damaged return, an incident decision, CSV export and sign-out.
 

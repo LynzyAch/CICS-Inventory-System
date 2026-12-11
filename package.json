@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "start": "node --env-file-if-exists=.env.local server/index.js",
     "test:inventory": "node --env-file-if-exists=.env.local --test server/inventory.integration.test.js",
+    "auth:invite-admin": "node --env-file-if-exists=.env.local server/manage-authentication.js invite-admin",
     "auth:check": "node --env-file-if-exists=.env.local server/manage-authentication.js check",
     "auth:create-account": "node --env-file-if-exists=.env.local server/manage-authentication.js create-account"
   },

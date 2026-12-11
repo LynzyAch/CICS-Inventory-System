@@ -1,4 +1,5 @@
 import { createInventoryApi } from './inventory-api.js'
+import { redeemAdminInvitation } from './admin-invitations.js'
 import { randomBytes } from 'node:crypto'
 import { runOverdueReminderSweep, startOverdueReminders } from './overdue-reminders.js'
 import express from 'express'
@@ -94,6 +95,17 @@ export function createAuthenticationApi({ uri, secureCookies = false, databaseNa
       return response.status(409).json({ message: 'That email or username is already registered.' })
     }
     response.status(201).json({ message: 'Registration received. An Admin must assign your role and activate your account before you can sign in.' })
+  })
+
+  const limitAdminInvitation = rateLimit({
+    ...credentialRate,
+    limit:10,
+    message:{ message:'Too many invitation attempts. Please try again later.' },
+  })
+  api.post('/admin-invitations/redeem',requireJson,limitAdminInvitation,express.json({ limit:'8kb' }),async (request,response) => {
+    if (!configured) return response.status(503).json({ message:'Admin invitations are currently unavailable.' })
+    const { status,message } = await redeemAdminInvitation(await store.database(),request.body ?? {})
+    response.status(status).json({ message })
   })
 
   const limitRecovery = rateLimit({

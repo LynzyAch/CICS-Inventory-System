@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icons.jsx'
 import { Brand } from '../../components/Brand.jsx'
+import { FooterAdminInvitation } from './FooterAdminInvitation.jsx'
 import heroPhoto from '../../assets/stockroom-equipment-robotics.jpg'
 import { audiences, categories, faqs, features, institution, navigation, sampleActivity, sampleStats } from './landing-content.js'
 import { sendSupportEmail } from '../../lib/support-email.js'
@@ -265,7 +266,7 @@ function Footer() {
     <footer className="site-footer">
       <div className="shell footer-inner">
         <div>
-          <Brand href="#top" />
+          <FooterAdminInvitation/>
           <p><a href={institution.collegePage}>{institution.college}</a><br />{institution.university}</p>
         </div>
         <nav aria-label="Footer navigation">

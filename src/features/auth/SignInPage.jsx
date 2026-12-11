@@ -8,7 +8,7 @@ import './sign-in.css'
 
 const roleLabels = { admin: 'Admin', faculty: 'Faculty', custodian: 'Custodian' }
 const roleCheckDelay = 900
-const linkTargets = { inventory: '/workspace#inventory', loans: '/workspace#loans' }
+const linkTargets = { inventory: '/workspace#inventory', loans: '/workspace#loans', 'admin-invitation': '/#stockroom-footer' }
 
 function sendCredentials(path, credentials, signal) {
   return fetch('/api/auth/' + path, {
@@ -35,8 +35,10 @@ function Spinner() {
 }
 
 export default function AuthenticationScreen() {
-  const next = new URLSearchParams(window.location.search).get('next')
-  const requested = new URLSearchParams(window.location.search).get('mode')
+  const query = new URLSearchParams(window.location.search)
+  const next = query.get('next')
+  const requested = query.get('mode')
+  const switchingAccount = query.get('switch') === '1'
   const mode = Object.hasOwn(accessCopy, requested) ? requested : 'login'
   const destination = Object.hasOwn(linkTargets, next) ? linkTargets[next] : '/workspace'
   const form = useRef(null)
@@ -65,7 +67,7 @@ export default function AuthenticationScreen() {
         return response.json()
       }).then(data => {
         if (session.signal.aborted) return
-        if (data.user && mode !== 'admin-invite') {
+        if (data.user && mode !== 'admin-invite' && !switchingAccount) {
           cancelRoleCheck()
           clearCredentials(form.current)
           window.location.replace(destination)
@@ -98,7 +100,7 @@ export default function AuthenticationScreen() {
       window.removeEventListener('pagehide', clearFields)
       window.removeEventListener('pageshow', onPageShow)
     }
-  }, [cancelRoleCheck, destination, mode])
+  }, [cancelRoleCheck, destination, mode, switchingAccount])
 
   function onCredentialsChange() {
     cancelRoleCheck()
@@ -222,10 +224,11 @@ export default function AuthenticationScreen() {
               {busy ? <><Spinner /> Signing in…</> : <>Sign in <Icon name="arrow" size={18} /></>}
             </button>
           </form> : mode === 'admin-invite'
-            ? <AdminInvitationForm fromLink recovery={new URLSearchParams(location.search).get('intent') === 'recovery'}/>
+            ? <AdminInvitationForm recovery={query.get('intent') === 'recovery'}/>
             : <AccountAccessForm mode={mode} />}
           <nav className="auth-links" aria-label="Account access">
-            {mode !== 'login' && <a href={accessLink('login')}>Sign in</a>}
+            {mode === 'admin-invite' && <a href="/login?switch=1">Back to sign in</a>}
+            {mode !== 'login' && mode !== 'admin-invite' && <a href={accessLink('login')}>Sign in</a>}
             {mode === 'login' && <><a href={accessLink('register')}>Sign up</a><a href={accessLink('forgot')}>Forgot password?</a></>}
             {mode === 'forgot' && <a href={accessLink('reset')}>Enter recovery code</a>}
             {mode === 'reset' && <a href={accessLink('forgot')}>Request a new code</a>}

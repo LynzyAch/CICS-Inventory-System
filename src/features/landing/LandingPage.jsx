@@ -263,7 +263,7 @@ function Support() {
 
 function Footer() {
   return (
-    <footer className="site-footer">
+    <footer className="site-footer" id="stockroom-footer">
       <div className="shell footer-inner">
         <div>
           <FooterAdminInvitation/>

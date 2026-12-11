@@ -41,12 +41,14 @@ Approval records the loan immediately. A return closes the full loan and restore
 
 ## Admin invitations
 
-An authorized operator with Stockroom database access can issue a private link from the project terminal even when all Admins are locked out. Verify the recipient and their authorization before issuing a link.
+Sign in as an Admin and tap the Stockroom logo in the landing-page footer three times. Enter the verified recipient email and choose **Generate invitation link**. Copy the link or open it directly. Stockroom displays the link in the dialog for the Admin to share privately.
+
+An authorized operator with Stockroom database access can also issue links from the project terminal, including when all Admins are locked out.
 
 - Create an Admin account for an unused address with `npm run auth:invite-admin -- new-admin@example.edu create`.
 - Recover an active Admin account with `npm run auth:invite-admin -- current-admin@example.edu recover`. This keeps the existing account and signs out its previous sessions.
 
-Send the link privately to the verified address. The recipient can open it directly or tap the Stockroom logo in the landing-page footer three times and paste the link into the form. Each link is tied to its recipient, expires after 30 minutes, and can be used once. Issuing a new link for the same address replaces the previous link. The recipient enters a password of at least 12 characters twice.
+The recipient opens the private link, chooses a username and enters a password of at least 12 characters twice. After the confirmation, they can return to sign in. Recovery links ask only for the new password and its confirmation. Each link is tied to its recipient, expires after 30 minutes, and can be used once. Issuing a new link for the same address replaces the previous link.
 
 The command uses the published Stockroom URL by default. Set `STOCKROOM_PUBLIC_ORIGIN` in the operator environment when issuing links for a different trusted site.
 

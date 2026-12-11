@@ -309,4 +309,8 @@
   border: 1px solid var(--line);
   border-radius: .65rem;
 }
-.admin-invitation-dialog > a { display: inline-block; margin-top: 1rem; color: var(--cyan-bright); text-decoration: underline; }
+.footer-invitation-note { margin-top: 1rem; }
+.footer-invitation-note p { margin: 0 0 .85rem; }
+.footer-invitation-result { display: grid; gap: .85rem; margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.footer-invitation-result p { margin: 0; }
+.footer-invitation-actions { display: flex; flex-wrap: wrap; gap: .65rem; }

@@ -1,5 +1,5 @@
 import { createInventoryApi } from './inventory-api.js'
-import { redeemAdminInvitation } from './admin-invitations.js'
+import { AdminInvitationIssueError, adminInvitationPath, issueAdminInvitation, redeemAdminInvitation } from './admin-invitations.js'
 import { randomBytes } from 'node:crypto'
 import { runOverdueReminderSweep, startOverdueReminders } from './overdue-reminders.js'
 import express from 'express'
@@ -95,6 +95,23 @@ export function createAuthenticationApi({ uri, secureCookies = false, databaseNa
       return response.status(409).json({ message: 'That email or username is already registered.' })
     }
     response.status(201).json({ message: 'Registration received. An Admin must assign your role and activate your account before you can sign in.' })
+  })
+
+  const limitAdminInvitationIssue = rateLimit({
+    ...credentialRate,
+    message:{ message:'Too many invitation requests. Please try again later.' },
+  })
+  api.post('/admin-invitations/issue',requireJson,limitAdminInvitationIssue,express.json({ limit:'8kb' }),async (request,response) => {
+    const user = await sessionUser(request)
+    if (!user) return response.status(401).json({ message:'Sign in as an Admin to generate an invitation.' })
+    if (user.role !== 'admin') return response.status(403).json({ message:'Only Admins can generate an Admin invitation.' })
+    try {
+      const token = await issueAdminInvitation(await store.ready(),{ email:request.body?.email })
+      response.status(201).json({ path:adminInvitationPath(token) })
+    } catch (error) {
+      if (!(error instanceof AdminInvitationIssueError)) throw error
+      response.status(error.status).json({ message:error.message })
+    }
   })
 
   const limitAdminInvitation = rateLimit({

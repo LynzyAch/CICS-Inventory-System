@@ -1,6 +1,6 @@
 import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
-import { AdminInvitationIssueError, issueAdminInvitation } from './admin-invitations.js'
+import { AdminInvitationIssueError, adminInvitationPath, issueAdminInvitation } from './admin-invitations.js'
 import { createAuthenticationStore, hashPassword, isRole, normalizeEmail, normalizeUsername, validPassword } from './authentication-store.js'
 
 async function readPassword() {
@@ -62,11 +62,8 @@ async function main() {
           throw new AdminInvitationIssueError('Set STOCKROOM_PUBLIC_ORIGIN to a trusted HTTPS site or a loopback development address.')
         }
         const recovery = role === 'recover'
-        const link = new URL('/login',origin)
-        link.searchParams.set('mode','admin-invite')
-        if (recovery) link.searchParams.set('intent','recovery')
         const token = await issueAdminInvitation(collection,{ email,recovery })
-        link.hash = new URLSearchParams({ invite:token }).toString()
+        const link = new URL(adminInvitationPath(token,recovery),origin)
         console.log('Private one-use invitation for ' + email + ' (expires in 30 minutes):')
         console.log(link.href)
       } catch (error) {

@@ -88,6 +88,11 @@ export function createAuthenticationStore(uri, databaseName = 'StockRoom') {
           partialFilterExpression: { kind: 'account', username: { $type: 'string' } },
         },
         {
+          name: 'auth_invitation_token',
+          key: { tokenHash: 1 },
+          partialFilterExpression: { kind: 'admin-invitation' },
+        },
+        {
           name: 'auth_session_expiration',
           key: { expiresAt: 1 },
           expireAfterSeconds: 0,

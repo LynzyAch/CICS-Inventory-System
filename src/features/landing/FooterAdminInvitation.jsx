@@ -79,7 +79,7 @@ function AdminInvitationIssuer() {
     {link && <section className="footer-invitation-result" aria-label="Generated invitation">
       <p role="status">Invitation ready. It works once and expires in 30 minutes.</p>
       <AccessInput name="generated-invitation" label="Invitation link" value={link} readOnly/>
-      <div className="footer-invitation-actions">
+      <div className="modal-actions">
         <button className="button" type="button" onClick={copyLink}>Copy link</button>
         <a className="button button-primary" href={link}>Open invitation link</a>
       </div>

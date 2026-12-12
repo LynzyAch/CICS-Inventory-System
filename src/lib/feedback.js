@@ -4,7 +4,7 @@ import 'sweetalert2/dist/sweetalert2.min.css'
 const theme = Swal.mixin({
   theme: 'dark',
   buttonsStyling: false,
-  customClass: { popup: 'stockroom-alert' },
+  customClass: { popup: 'stockroom-alert', actions: 'modal-actions' },
 })
 
 export async function confirmChange({ title, text, button }, dialog) {
@@ -31,7 +31,6 @@ export async function confirmSignOut(logout, drawer) {
       icon: 'warning',
       confirmButtonText: 'Sign out',
       cancelButtonText: 'Stay signed in',
-      customClass: { popup: 'stockroom-alert', actions: 'stockroom-sign-out-actions' },
       showCancelButton: true,
       focusCancel: true,
       reverseButtons: true,

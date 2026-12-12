@@ -10,7 +10,7 @@ Stockroom implements the CICS faculty inventory design in *Lab Activity 8, Miles
 | FR-02 · Account management | Only Admins manage other accounts, including registration approval, role assignment, assisted recovery, deactivation and deletion. |
 | FR-03–05 · Inventory management | Admins and Custodians create, edit and delete equipment and supplies. Deleted items move to the inventory archive. Retirement requires a reason, preserves history and is blocked while units are on loan. |
 | FR-06–07 · Availability and search | Faculty search available equipment by name, description, code, category or storage location. |
-| FR-08 · Request | Faculty choose an item, quantity, pickup date, return date and purpose. A pending request leaves available stock unchanged. |
+| FR-08 · Request | Faculty choose an item, quantity, pickup date and time, return deadline and purpose. Scheduled times use Philippine time. A pending request leaves available stock unchanged. |
 | FR-09 · Decision | Custodians and Admins can approve or reject. Approval checks current stock, records the reviewer and confirmed dates, and moves units from available to borrowed. A rejected request retains the reason. |
 | FR-10 · Return | Faculty close their own loans and record usable, damaged and missing quantities. Admins and Custodians review incidents, record or waive fines, and handle returns for deletion follow-up. |
 | FR-11 · Reports | Admins and Custodians generate inventory, borrowing and stock movement reports with CSV export. |
@@ -26,6 +26,7 @@ Each inventory record has a unique code, one category, one primary storage locat
 | Authentication | Accounts, password hashes, expiring sessions and Admin invitations |
 | InventoryDirectory | Categories, storage locations and supplier contact details |
 | InventoryItems | Available, borrowed, damaged and missing balances, plus retirement status |
+| FacultyInbox | Request updates and one overdue notice per loan deadline |
 | StockRequests | Faculty requests, decisions, loan dates, returns and fine assessments |
 | InventoryTransactions | Dated movements with an item snapshot, actor, quantity and reason |
 | InventorySubmissions | Submission references used to recognize retried writes |
@@ -76,7 +77,9 @@ Visitors register from **Sign up**. An Admin opens **Accounts → Approve**, ver
 
 The landing page **Contact & support** form uses the separate general-contact EmailJS service and template. Keep the two service/template pairs and shared public key in the project's `.env.local`. In each EmailJS template, set **To Email** to the intended department inbox and **Reply-To** to `{{reply_to}}`. For recovery email, the supplied template's screenshot block can be removed because the form collects only email and reason.
 
-## Overdue email reminders
+## Overdue notices and email reminders
+
+Stockroom adds an overdue notice when the faculty inbox refreshes and an outstanding loan has reached its return deadline. The notice appears once per deadline and can be marked as read. Older loans with a return date only become overdue at midnight after that date.
 
 Use an EmailJS sender account in **Server-side** mode for overdue reminders. The existing browser-based contact and recovery forms use their current EmailJS configuration. For the overdue template, copy the [message HTML](server/email-templates/overdue-reminder.html) into the content editor, set **To Email** to `{{to_email}}` and use a subject such as **Stockroom overdue reminder | {{item_code}}**.
 
@@ -87,7 +90,7 @@ Set these variables in the server environment or the project's `.env.local` file
 - `EMAILJS_OVERDUE_PUBLIC_KEY`
 - `EMAILJS_OVERDUE_PRIVATE_KEY`
 
-While Stockroom is running, it checks for open loans past their return date in Philippine time. It sends one reminder per loan and due date to the active faculty member's current registered address. Requests in **Overdue** show the timestamp after EmailJS accepts a reminder.
+While Stockroom is running, it checks for open loans past their return deadline in Philippine time. It sends one reminder per loan and deadline to the active faculty member's current registered address. Requests in **Overdue** show the timestamp after EmailJS accepts a reminder.
 
 Admins can force-delete accounts. Admins and Custodians can force-delete requests with active loans or incidents. Force-deleting an account revokes its sessions and cancels its pending requests. Force-deleting a request removes it from the regular lists and borrowing reports. Open loans and incidents remain under **Requests & loans → Deletion follow-up** so an Admin or Custodian can record the physical return or resolve the incident. Stock changes only when the return is recorded. An active borrower receives an inbox notice when staff remove their request. Their Active Loans view still shows equipment they need to return, and borrowing history shows the recorded return and any fine.
 

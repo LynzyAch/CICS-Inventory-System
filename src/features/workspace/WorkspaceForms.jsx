@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 
 import { Icon } from '../../components/Icons.jsx'
 import { confirmChange } from '../../lib/feedback.js'
-import { manilaDate, requestDeletionBlock } from '../../../shared/loan-status.js'
+import { reviewedBy } from './WorkspaceUi.jsx'
+import { displayLoanSchedule, manilaDate, requestDeletionBlock } from '../../../shared/loan-status.js'
 
 function decision(mode, record, body) {
   if (mode === 'retire') return { title: 'Delete this item?', text: record.name + ' will move to archived inventory, and pending requests for it will close.', button: 'Delete item' }
@@ -24,7 +25,7 @@ function Field({ label, name, value, type = 'text', options, optional = false, .
 export function editorTitle(mode, record) {
   return ({ recovery: 'Password recovery', 'deactivate-account':'Deactivate account?', 'delete-account':'Delete account?', account: record.pendingApproval ? 'Approve registration' : record._id ? 'Edit account' : 'Create account', directory: (record._id ? 'Edit ' : 'Add ') + record.kind,
     item: record._id ? 'Edit inventory item' : 'Add inventory item', movement: 'Record stock movement', retire: 'Delete item',
-    borrow: 'Request equipment', 'edit-request': 'Edit request', 'cancel-request': 'Cancel this request?', 'delete-request': 'Delete request?', review: 'Review borrowing request', return: 'Record equipment return', incident: 'Review damage or loss' })[mode]
+    borrow: 'Request equipment', 'edit-request': 'Edit request', 'cancel-request': 'Cancel this request?', 'delete-request': 'Delete request?', review: record.status === 'Borrowed' ? 'Review approved loan' : 'Review borrowing request', return: 'Record equipment return', incident: 'Review damage or loss' })[mode]
 }
 
 function AccountFields({ r }) {
@@ -111,7 +112,7 @@ function RequestedTerms({ record }) {
   const facts = [
     ['Item',record.itemName],['Item ID',record.code],['Faculty',record.faculty],
     ['Requested quantity',String(request.quantity) + (record.unit ? ' ' + record.unit : '')],
-    ['Requested pickup',request.start],['Requested return',request.due],
+    ['Requested pickup',displayLoanSchedule(request.start,request.startTime)],['Requested return',displayLoanSchedule(request.due,request.dueTime)],
     ...(record.createdAt ? [['Submitted',new Date(record.createdAt).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'})]] : []),
     ['Borrowing purpose',request.purpose],
     ...(record.available === undefined ? [] : [['Currently available',record.available]]),
@@ -122,41 +123,54 @@ function RequestedTerms({ record }) {
   </section>
 }
 
-function ReviewFields({ r }) {
-  const [action,setAction] = useState('approve')
+function ScheduleFields({ record = {}, minimum, pickup = true }) {
   return <>
-    <RequestedTerms record={r}/>
-    <Field name="action" label="Decision" value={action}
-      options={[['approve','Approve loan'],['delay','Keep pending and send update'],['reject','Reject request']]}
-      onChange={event => setAction(event.target.value)}/>
-    {action === 'approve' && <>
-      <Field name="quantity" label="Approved quantity" type="number" min="1" max="1000000" value={r.quantity}/>
-      <div className="ws-pair">
-        <Field type="date" name="start" label="Pickup date" value={r.start}/>
-        <Field type="date" name="due" label="Return by" value={r.due}/>
-      </div>
-    </>}
-    <Field name="reason" label={action === 'approve' ? 'Message to faculty (optional)' : 'Message to faculty'}
-      type="textarea" maxLength={600} optional={action === 'approve'}/>
-    <p className="ws-hint">{action === 'delay'
-      ? 'The request stays pending. Your message will appear in the faculty member’s inbox.'
-      : 'The decision and any changes to the requested terms will appear in the faculty member’s inbox.'}</p>
+    <p className="ws-hint">Use Philippine time (UTC+8) for pickup and returns.</p>
+    {pickup && <div className="ws-pair">
+      <Field type="date" name="start" label="Pickup date" value={record.start || minimum} min={minimum}/>
+      <Field type="time" name="startTime" label="Pickup time" value={record.startTime} optional={!minimum && !record.startTime}/>
+    </div>}
+    <div className="ws-pair">
+      <Field type="date" name="due" label="Return by date" value={record.due || minimum} min={minimum}/>
+      <Field type="time" name="dueTime" label="Return by time" value={record.dueTime} optional={!minimum && !record.dueTime}/>
+    </div>
   </>
 }
 
-function LoanFields({ mode, r, role }) {
+function ReviewFields({ r }) {
+  const pending = r.status === 'Pending'
+  const [action,setAction] = useState(pending ? 'approve' : 'update')
+  const editing = action === 'update'
+  const editable = pending || r.status === 'Borrowed'
+  const reviewer = reviewedBy(r)
+  const optionalMessage = action === 'approve' || editing
+  return <>
+    <RequestedTerms record={r}/>
+    {reviewer && <p>Reviewed by {reviewer}</p>}
+    {!editable ? <div className="ws-record"><strong>{r.status}</strong>{r.decision && <small>{r.decision}</small>}</div> : <>
+      {pending && <Field name="action" label="Decision" value={action}
+        options={[['approve','Approve loan'],['update','Update terms and keep pending'],['delay','Keep pending and send update'],['reject','Reject request']]}
+        onChange={event => setAction(event.target.value)}/>}
+      {optionalMessage && <>
+        {pending && <Field name="quantity" label={editing ? 'Proposed quantity' : 'Approved quantity'} type="number" min="1" max="1000000" value={r.quantity}/>}
+        <ScheduleFields record={r} pickup={pending}/>
+        {pending && editing && <Field name="purpose" label="Borrowing purpose" type="textarea" value={r.purpose} maxLength={600}/>}
+      </>}
+      <Field name="reason" label={optionalMessage ? 'Message to faculty (optional)' : 'Message to faculty'}
+        type="textarea" maxLength={600} optional={optionalMessage}/>
+      <p className="ws-hint">{action === 'delay' ? 'The request stays pending. Your message will appear in the faculty member’s inbox.'
+        : 'Updates will appear in the faculty member’s inbox.'}</p>
+    </>}
+  </>
+}
+
+function LoanFields({ mode, r }) {
   const [problem, setProblem] = useState(false)
   const earliestPickup = mode === 'borrow' ? manilaDate() : undefined
   if (mode === 'review') return <ReviewFields r={r}/>
   if (mode === 'edit-request') return <>
-    {role !== 'faculty' && <RequestedTerms record={r}/>}
-    {role !== 'faculty' && r.status === 'Pending' && <Field name="quantity" label="Proposed quantity" type="number" min="1" max="1000000" value={r.quantity}/>}
-    <div className="ws-pair">
-      {r.status === 'Pending' && <Field type="date" name="start" label="Pickup date" value={r.start}/>}
-      <Field type="date" name="due" label="Return by" value={r.due}/>
-    </div>
-    {r.status === 'Pending' && <Field name="purpose" label="Borrowing purpose" type="textarea" value={r.purpose} maxLength={600}/>}
-    {role !== 'faculty' && <Field name="reason" label="Message to faculty (optional)" type="textarea" optional maxLength={600}/>}
+    <ScheduleFields record={r}/>
+    <Field name="purpose" label="Borrowing purpose" type="textarea" value={r.purpose} maxLength={600}/>
   </>
   if (mode === 'return') return <>
     <p className="ws-hint">Returning {r.quantity} unit(s). Record any damaged or missing units so only usable equipment goes back into stock.</p>
@@ -172,10 +186,7 @@ function LoanFields({ mode, r, role }) {
   </>
   return <>
     <Field name="quantity" label={'Quantity (available: ' + r.available + ')'} type="number" min="1" max={r.available} value={1}/>
-    <div className="ws-pair">
-      <Field type="date" name="start" label="Pickup date" value={earliestPickup} min={earliestPickup}/>
-      <Field type="date" name="due" label="Return by" value={earliestPickup} min={earliestPickup}/>
-    </div>
+    <ScheduleFields minimum={earliestPickup}/>
     <Field name="purpose" label="Borrowing purpose" type="textarea" maxLength={600}/>
   </>
 }
@@ -208,6 +219,7 @@ export function Editor({ mode, record: r, directory, role, save, close }) {
   const [recovery, setRecovery] = useState(null)
   const [operationId] = useState(createOperationId)
   const [serverBlock,setServerBlock] = useState('')
+  const readOnlyReview = mode === 'review' && !['Pending','Borrowed'].includes(r.status)
   const deletingAccount = mode === 'delete-account'
   const deletingRequest = mode === 'delete-request'
   const changingAccess = deletingAccount || mode === 'deactivate-account'
@@ -224,7 +236,7 @@ export function Editor({ mode, record: r, directory, role, save, close }) {
   async function submit(event) {
     event.preventDefault()
     const force = event.nativeEvent.submitter?.value === 'force-delete'
-    if (busy || (blocked && !(canForce && force))) return
+    if (busy || readOnlyReview || (blocked && !(canForce && force))) return
     const data = new FormData(event.currentTarget)
     const body = Object.fromEntries(data)
     if (canForce && force) body.force = true
@@ -247,16 +259,19 @@ export function Editor({ mode, record: r, directory, role, save, close }) {
       }
     }
     if (mode === 'directory') body.kind = r.kind
+    for (const field of ['startTime','dueTime']) if (body[field] === '') delete body[field]
     if (mode === 'borrow') body.itemId = r._id
-    if (mode === 'edit-request') body.status = r.status
+    if (mode === 'review' && r.status === 'Borrowed') body.action = 'update'
+    const editingRequest = mode === 'edit-request' || (mode === 'review' && body.action === 'update')
+    if (editingRequest) body.status = r.status
     if (mode === 'edit-request' || mode === 'review') {
-      body.previous = { quantity:r.quantity, start:r.start, due:r.due, purpose:r.purpose }
+      body.previous = { quantity:r.quantity, start:r.start, startTime:r.startTime, due:r.due, dueTime:r.dueTime, purpose:r.purpose }
     }
     if (mode === 'incident') body.fineCents = Math.round(Number(body.fine) * 100)
     const paths = { account: 'accounts', 'deactivate-account':'accounts/' + r._id + '/deactivate',
       'delete-account':'accounts/' + r._id + '/delete', directory: 'directory', item: 'admin-items', movement: 'items/' + r._id + '/movement',
       retire: 'items/' + r._id + '/retire', borrow: 'requests', 'edit-request': 'requests/' + r._id + '/edit',
-      'cancel-request': 'requests/' + r._id + '/cancel', 'delete-request': 'requests/' + r._id + '/delete', review: 'requests/' + r._id + '/review',
+      'cancel-request': 'requests/' + r._id + '/cancel', 'delete-request': 'requests/' + r._id + '/delete', review: 'requests/' + r._id + (editingRequest ? '/edit' : '/review'),
       return: 'requests/' + r._id + '/return', incident: 'requests/' + r._id + '/incident' }
     setBusy(true)
     setError('')
@@ -284,7 +299,7 @@ export function Editor({ mode, record: r, directory, role, save, close }) {
       setBusy(false)
     }
   }
-  return <dialog className="ws-dialog" ref={dialog} aria-labelledby="editor-title" onCancel={e => { e.preventDefault(); if (!busy) close() }}>
+  return <dialog className="ws-dialog" data-mode={mode} ref={dialog} aria-labelledby="editor-title" onCancel={e => { e.preventDefault(); if (!busy) close() }}>
     <form onSubmit={submit}>
       <header><div><h2 id="editor-title">{editorTitle(mode,r)}</h2>{(r.itemName || (['movement','borrow','retire'].includes(mode) && r.name)) && <p>{r.code} · {r.itemName || r.name}</p>}</div>
         <button type="button" className="ws-close" aria-label="Close dialog" disabled={busy} onClick={close}><Icon name="close" size={18}/></button></header>
@@ -319,12 +334,12 @@ export function Editor({ mode, record: r, directory, role, save, close }) {
           <p className="ws-hint">{blocked || 'This removes the request from lists and reports and preserves stock movement history.'}</p>
           {canForce && <p className="ws-hint">Force delete removes the request from the regular list. Any outstanding equipment or incident stays in Deletion follow-up for Stockroom staff.</p>}
         </>}
-        {['borrow','review','return','incident','edit-request'].includes(mode) && <LoanFields mode={mode} r={r} role={role}/>}
+        {['borrow','review','return','incident','edit-request'].includes(mode) && <LoanFields mode={mode} r={r}/>}
         {error && <p className="ws-error" role="alert">{error}</p>}
       </div>
-      <footer><button className="ws-btn" type="button" disabled={busy} onClick={close}>{blocked && !canForce ? 'Close' : recovery ? 'Done' : mode === 'cancel-request' ? 'Keep request' : 'Cancel'}</button>
+      <footer className="modal-actions"><button className="ws-btn" type="button" disabled={busy} onClick={close}>{(blocked && !canForce) || readOnlyReview ? 'Close' : recovery ? 'Done' : mode === 'cancel-request' ? 'Keep request' : 'Cancel'}</button>
         {canForce && <button type="submit" value="force-delete" className="ws-btn primary" data-danger="true" disabled={busy}>{busy ? 'Deleting…' : 'Force delete'}</button>}
-        {!recovery && !blocked && <button className="ws-btn primary" data-danger={['delete-request','cancel-request','delete-account','deactivate-account'].includes(mode) || undefined} disabled={busy}>{busy ? 'Saving…' : mode === 'account' && r.pendingApproval ? 'Approve and activate' : ({recovery:'Create recovery code',borrow:'Submit request',review:'Save decision',return:'Record return',retire:'Continue','edit-request':'Save changes','deactivate-account':'Deactivate account','delete-account':'Delete account','delete-request':'Delete request','cancel-request':'Cancel request'})[mode] || 'Save'}</button>}</footer>
+        {!recovery && !blocked && !readOnlyReview && <button className="ws-btn primary" data-danger={['delete-request','cancel-request','delete-account','deactivate-account'].includes(mode) || undefined} disabled={busy}>{busy ? 'Saving…' : mode === 'account' && r.pendingApproval ? 'Approve and activate' : ({recovery:'Create recovery code',borrow:'Submit request',review:'Save review',return:'Record return',retire:'Continue','edit-request':'Save changes','deactivate-account':'Deactivate account','delete-account':'Delete account','delete-request':'Delete request','cancel-request':'Cancel request'})[mode] || 'Save'}</button>}</footer>
     </form>
   </dialog>
 }

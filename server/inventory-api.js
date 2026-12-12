@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import express from 'express'
 import { describeMovement, historyGroups } from '../shared/stock-history.js'
-import { loanStatus, manilaDate, requestDeletionBlock } from '../shared/loan-status.js'
+import { deadlineReached, loanSchedule, loanStatus, manilaMinute, requestDeletionBlock } from '../shared/loan-status.js'
 import { inventoryStatuses, borrowingStatuses } from '../shared/report-options.js'
 import { ObjectId } from 'mongodb'
 import { hashPassword, isRole, normalizeEmail, normalizeUsername, sessionKey, validPassword } from './authentication-store.js'
-import { choice, date, fail, id, integer, itemDetails, itemState, loanDates, movement, setup, string } from './inventory-model.js'
+import { choice, date, fail, id, integer, itemDetails, itemState, loanDates, movement, overdueLoanSchedule, setup, string } from './inventory-model.js'
 
 const accountProjection = { createdAt: 1, passwordChangedAt: 1, username: 1, pendingApproval: 1, email: 1, fullName: 1, role: 1, active: 1, employeeNo: 1 }
 const optional = { optional: true, max: 600 }
@@ -45,7 +45,9 @@ async function prepareAccountDeletion(db, accountId, user, session) {
   },{ $set:{ borrowerDeletedAt:now } },{ session })
 }
 
-const loanTerms = ({quantity,start,due,purpose}) => ({quantity,start,due,purpose})
+const loanTerms = ({quantity,start,due,startTime,dueTime,purpose}) => ({quantity,start,due,purpose,
+  ...(startTime && { startTime }), ...(dueTime && { dueTime }),
+})
 const differentTerms = (a,b) => Object.keys(a).some(key => a[key] !== b[key])
 
 function notifyFaculty(db,session,user,loan,type,message,terms,createdAt = new Date()) {
@@ -54,6 +56,27 @@ function notifyFaculty(db,session,user,loan,type,message,terms,createdAt = new D
     facultyId:loan.facultyId, requestId:loan._id, itemName:loan.itemName, code:loan.code,
     type, message, requested:loan.requested || loanTerms(loan), terms, createdAt, reviewerRole:user.role,
   },{ session })
+}
+
+async function syncOverdueInbox(db,facultyId,now) {
+  const loans = await db.collection('StockRequests').find({
+    facultyId, ...borrowedRequest, borrowerDeletedAt:{ $exists:false },
+    $and:[operationalRequest,overdueLoanSchedule(now)],
+  },{ projection:{ itemName:1,code:1,due:1,dueTime:1,quantity:1 } }).toArray()
+  if (!loans.length) return
+
+  try {
+    await db.collection('FacultyInbox').bulkWrite(loans.map(loan => ({ updateOne:{
+      filter:{ facultyId, requestId:loan._id, deadline:loanSchedule(loan.due,loan.dueTime) },
+      update:{ $setOnInsert:{
+        type:'Overdue', itemName:loan.itemName, code:loan.code, createdAt:now, reviewerRole:'system',
+        terms:{ quantity:loan.quantity, due:loan.due, ...(loan.dueTime && { dueTime:loan.dueTime }) },
+      } },
+      upsert:true,
+    } })),{ ordered:false })
+  } catch (error) {
+    if (error.writeConcernError || !error.writeErrors?.length || error.writeErrors.some(write => write.code !== 11000)) throw error
+  }
 }
 
 export function createInventoryApi(store, sessionUser, overdueEmailEnabled = false) {
@@ -137,19 +160,29 @@ export function createInventoryApi(store, sessionUser, overdueEmailEnabled = fal
   })
 
   api.get('/inbox', faculty, async ({ db, user }, res) => {
-    const messages = await db.collection('FacultyInbox').find({ facultyId:user.id }, { projection:{ facultyId:0 } })
+    await syncOverdueInbox(db,user.id,new Date())
+    const messages = await db.collection('FacultyInbox').find({ facultyId:user.id, deletedAt:{ $exists:false } }, { projection:{ facultyId:0 } })
       .sort({ createdAt:-1, _id:-1 }).toArray()
     res.json({ messages })
   })
 
   api.post('/inbox/:id/read', faculty, async ({ db, params, user }, res) => {
     const message = await db.collection('FacultyInbox').findOneAndUpdate(
-      { _id:id(params.id), facultyId:user.id },
+      { _id:id(params.id), facultyId:user.id, deletedAt:{ $exists:false } },
       [{ $set:{ readAt:{ $ifNull:['$readAt',new Date()] } } }],
       { projection:{ readAt:1 }, returnDocument:'after' },
     )
     if (!message) fail(404, 'Inbox message not found.')
     res.json({ readAt:message.readAt })
+  })
+
+  api.post('/inbox/:id/delete', faculty, async ({ db, params, user }, res) => {
+    const result = await db.collection('FacultyInbox').updateOne(
+      { _id:id(params.id), facultyId:user.id },
+      [{ $set:{ deletedAt:{ $ifNull:['$deletedAt',new Date()] } } }],
+    )
+    if (!result.matchedCount) fail(404, 'Inbox message not found.')
+    res.json({ deleted:true })
   })
 
   api.post('/profile', async ({ db, body, user }, res) => {
@@ -346,7 +379,10 @@ export function createInventoryApi(store, sessionUser, overdueEmailEnabled = fal
     const itemId = id(body.itemId)
     const quantity = integer(body.quantity, 'quantity', 1)
     const dates = loanDates(body)
-    if (dates.start < new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)) fail(400, 'Choose today or a future pickup date.')
+    const minute = manilaMinute()
+    if (dates.start < minute.slice(0,10) || (dates.startTime && dates.start + 'T' + dates.startTime < minute)) {
+      fail(400, 'Choose a pickup date and time that has not passed.')
+    }
     const purpose = string(body.purpose, 'purpose', { max: 600 })
     // Touch the item so a concurrent retirement or stock change is serialized with submission.
     const item = await db.collection('InventoryItems').findOneAndUpdate(
@@ -377,12 +413,18 @@ export function createInventoryApi(store, sessionUser, overdueEmailEnabled = fal
       return
     }
     const approved = action === 'approve'
-    const fields = { status: approved ? 'Borrowed' : 'Rejected', reviewedAt:now, reviewedBy:user.email,
-      decision:message, requested:loan.requested || before }
+    const reviewer = await db.collection('Authentication').findOne({
+      _id:id(user.id), kind:'account', role:user.role, active:true,
+    },{ session, projection:{ fullName:1, username:1, email:1 } })
+    if (!reviewer) fail(403, 'An active staff account is required to review requests.')
+    const fields = { status:approved ? 'Borrowed' : 'Rejected', reviewedAt:now, reviewedBy:reviewer.email,
+      reviewedByName:reviewer.fullName || reviewer.username || reviewer.email, reviewedByRole:user.role,
+      decision:message, requested:loan.requested || before,
+    }
     if (approved) {
-      const dates = body.start != null || body.due != null ? loanDates(body) : loanDates(before)
+      const dates = loanDates({ ...before, ...body })
       const quantity = body.quantity === undefined ? loan.quantity : integer(body.quantity, 'approved quantity', 1)
-      if (dates.due < manilaDate(now)) fail(400, 'Update the return date before approving an expired request.')
+      if (deadlineReached(dates.due,dates.dueTime,manilaMinute(now))) fail(400, 'Update the return deadline before approving an expired request.')
       const terms = { ...before, ...dates, quantity }
       const item = await db.collection('InventoryItems').findOneAndUpdate({ _id:loan.itemId, archived:false, available:{ $gte:quantity } },
         { $inc:{ available:-quantity, borrowed:quantity } }, { session })
@@ -401,25 +443,33 @@ export function createInventoryApi(store, sessionUser, overdueEmailEnabled = fal
     const _id = id(params.id)
     const filter = { _id, status:expected, deletedAt:{ $exists:false }, ...(own && { facultyId:user.id }) }
     const loan = await requests.findOne(filter, { session })
-    if (!loan || ['start','due','purpose'].some(key => loan[key] !== body.previous?.[key]) ||
+    if (!loan || ['start','due','startTime','dueTime','purpose'].some(key => loan[key] !== body.previous?.[key]) ||
       (body.previous?.quantity !== undefined && loan.quantity !== body.previous.quantity)) {
       fail(409, 'The request changed. Refresh Requests & loans before editing.')
     }
-    const dates = loanDates({ start: expected === 'Pending' ? body.start : loan.start, due: body.due })
-    const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
-    if (dates.due !== loan.due && dates.due < today) fail(400, 'Choose today or a future return date.')
-    if (dates.start !== loan.start && dates.start < today) fail(400, 'Choose today or a future pickup date.')
     const before = loanTerms(loan)
+    const pending = expected === 'Pending'
+    const dates = loanDates({ ...before, start:pending ? body.start : before.start, due:body.due,
+      startTime:pending ? body.startTime ?? before.startTime : before.startTime, dueTime:body.dueTime ?? before.dueTime,
+    },{ pickupLocked:!pending })
+    const minute = manilaMinute()
+    if (loanSchedule(dates.due,dates.dueTime) !== loanSchedule(loan.due,loan.dueTime) && deadlineReached(dates.due,dates.dueTime,minute)) {
+      fail(400, 'Choose a future return deadline.')
+    }
+    if (loanSchedule(dates.start,dates.startTime) !== loanSchedule(loan.start,loan.startTime) &&
+        (dates.start < minute.slice(0,10) || (dates.startTime && dates.start + 'T' + dates.startTime < minute))) {
+      fail(400, 'Choose a pickup date and time that has not passed.')
+    }
     const quantity = !own && expected === 'Pending' && body.quantity !== undefined ? integer(body.quantity,'proposed quantity',1) : loan.quantity
     const fields = expected === 'Pending'
       ? { ...dates, quantity, purpose:string(body.purpose,'purpose',{ max:600 }) }
-      : { due:dates.due }
+      : { due:dates.due, ...(dates.dueTime && { dueTime:dates.dueTime }) }
     const terms = { ...before, ...fields }
     const facultyTerms = loan.requested || before
     const requested = own ? { ...facultyTerms, ...dates, purpose:fields.purpose } : facultyTerms
     const message = own ? '' : string(body.reason,'message to faculty',{ optional:true, max:600 })
     await requests.updateOne(filter, { $set:{ ...fields, requested } }, { session })
-    if (!own && (differentTerms(before,terms) || message)) {
+    if (!own && (differentTerms(terms,before) || message)) {
       await notifyFaculty(db,session,user,loan,'Updated',message,terms)
     }
   }))
@@ -532,11 +582,11 @@ export function createInventoryApi(store, sessionUser, overdueEmailEnabled = fal
     }
 
     const status = query.status ? choice(query.status, borrowingStatuses, 'borrowing status') : ''
-    const today = manilaDate(generatedAt)
+    const minute = manilaMinute(generatedAt)
     const filter = { deletedAt:{ $exists:false }, ...(hasRange && { createdAt:range }) }
     if (status) filter.status = status === 'Overdue' ? 'Borrowed' : status
     const loans = await db.collection('StockRequests').find(filter).sort({ createdAt: -1 }).toArray()
-    const rows = loans.map(r => [r.createdAt, r.code, r.itemName, r.faculty, r.quantity, r.start, r.due, loanStatus(r,today),
+    const rows = loans.map(r => [r.createdAt, r.code, r.itemName, r.faculty, r.quantity, loanSchedule(r.start,r.startTime), loanSchedule(r.due,r.dueTime), loanStatus(r,minute),
       r.reviewedBy, r.returnedAt, r.damaged, r.missing, r.fineCents == null ? '' : r.fineCents / 100])
     res.json({ generatedAt, columns: ['Requested','Code','Item','Faculty','Quantity','Pickup','Due','Status','Reviewed by',
       'Returned','Damaged','Missing','Fine (PHP)'], rows: status ? rows.filter(row => row[7] === status) : rows })

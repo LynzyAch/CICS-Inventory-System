@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as pause } from 'node:timers/promises'
 import { ObjectId } from 'mongodb'
 import { normalizeEmail } from './authentication-store.js'
-import { manilaDate } from '../shared/loan-status.js'
+import { loanSchedule } from '../shared/loan-status.js'
+import { overdueLoanSchedule } from './inventory-model.js'
 
 const interval = 60_000
 const retryDelay = 60 * interval
@@ -38,19 +39,20 @@ export async function sendNextOverdueReminder(db, send, now = new Date()) {
   const requests = db.collection('StockRequests')
   const token = randomUUID()
   const loan = await requests.findOneAndUpdate({
-    status:'Borrowed', borrowerDeletedAt:{ $exists:false }, due:{ $gte:'0001-01-01', $lt:manilaDate(now) },
-    $and:[
+    status:'Borrowed', borrowerDeletedAt:{ $exists:false },
+    $and:[overdueLoanSchedule(now),
       { $or:[{ deletedAt:{ $exists:false } },{ forceDeleted:true }] },
       { $or:[
         { $expr:{ $ne:[{ $ifNull:['$overdueEmail.due',''] },'$due'] } },
+        { $expr:{ $ne:[{ $ifNull:['$overdueEmail.dueTime',''] },{ $ifNull:['$dueTime',''] }] } },
         { 'overdueEmail.sentAt':{ $exists:false }, 'overdueEmail.nextAttemptAt':{ $lte:now } },
       ] },
     ],
-  },[{ $set:{ overdueEmail:{ due:'$due', token, nextAttemptAt:new Date(now.getTime() + retryDelay) } } }],
+  },[{ $set:{ overdueEmail:{ due:'$due', dueTime:{ $ifNull:['$dueTime',''] }, token, nextAttemptAt:new Date(now.getTime() + retryDelay) } } }],
   { sort:{ due:1,_id:1 }, returnDocument:'after' })
   if (!loan) return 'empty'
 
-  const claim = { _id:loan._id, status:'Borrowed', borrowerDeletedAt:{ $exists:false }, due:loan.due, 'overdueEmail.token':token }
+  const claim = { _id:loan._id, status:'Borrowed', borrowerDeletedAt:{ $exists:false }, due:loan.due, dueTime:loan.dueTime || { $in:[null,''] }, 'overdueEmail.token':token }
   async function defer(delay) {
     await requests.updateOne(claim,{ $set:{ 'overdueEmail.nextAttemptAt':new Date(now.getTime() + delay) }, $unset:{ 'overdueEmail.token':'' } })
   }
@@ -68,7 +70,7 @@ export async function sendNextOverdueReminder(db, send, now = new Date()) {
   try {
     status = await send({
       to_email:email, borrower_name:account.fullName || account.username || 'Faculty member',
-      item_name:loan.itemName, item_code:loan.code, quantity:loan.quantity, due_date:loan.due,
+      item_name:loan.itemName, item_code:loan.code, quantity:loan.quantity, due_date:loanSchedule(loan.due,loan.dueTime),
     })
   } catch {
     // Wait before retrying an unconfirmed provider response.

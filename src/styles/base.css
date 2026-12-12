@@ -79,6 +79,8 @@ option { background: #172232; color: var(--ink); }
 }
 .brand-mark img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.075); }
 
+.modal-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+
 .button, .ws-btn {
   display: inline-flex;
   align-items: center;

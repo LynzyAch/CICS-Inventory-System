@@ -1,34 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Icon } from '../../components/Icons.jsx'
-import { loanStatus, manilaDate } from '../../../shared/loan-status.js'
+import { displayLoanSchedule, loanSchedule, loanStatus } from '../../../shared/loan-status.js'
 import { describeMovement } from '../../../shared/stock-history.js'
-import { Action, ItemLabel, Search, Status, Table, TrackerCards, matches } from './WorkspaceUi.jsx'
+import { Action, ItemLabel, Search, Status, Table, TrackerCards, matches, useLoanClock } from './WorkspaceUi.jsx'
 import './faculty-workspace.css'
 
-const localDate = new Intl.DateTimeFormat('en-PH',{dateStyle:'medium',timeZone:'Asia/Manila'})
 const localTime = new Intl.DateTimeFormat('en-PH',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Manila'})
 const pesos = new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP'})
-const displayDate = value => value ? localDate.format(new Date(value)) : '—'
 const time = value => value ? localTime.format(new Date(value)) : '—'
 
-function useToday() {
-  const [today,setToday] = useState(manilaDate)
-  useEffect(() => {
-    const update = () => setToday(manilaDate())
-    const timer = window.setInterval(update,30000)
-    window.addEventListener('focus',update)
-    return () => { window.clearInterval(timer); window.removeEventListener('focus',update) }
-  },[])
-  return today
-}
-
-function LoanState({ request, today }) {
-  const status = loanStatus(request,today)
+function LoanState({ request, minute }) {
+  const status = loanStatus(request,minute)
   return <Status label={status === 'Borrowed' ? 'On loan' : status}>{status}</Status>
 }
 
-function Dates({ request, today }) {
-  return <ItemLabel name={displayDate(request.due)} code={request.due === today && request.status === 'Borrowed' ? 'Due today' : 'Pickup ' + displayDate(request.start)}/>
+function Dates({ request, minute }) {
+  const dueToday = request.due === minute.slice(0,10) && loanStatus(request,minute) === 'Borrowed'
+  return <ItemLabel name={displayLoanSchedule(request.due,request.dueTime)}
+    code={'Pickup ' + displayLoanSchedule(request.start,request.startTime)} detail={dueToday ? 'Due today' : ''}/>
 }
 
 const equipmentLabel = request => <ItemLabel name={request.itemName + ' × ' + request.quantity} code={request.code}/>
@@ -38,18 +27,18 @@ function ReturnAction({ request, open }) {
     : <Action onClick={() => open('return',request)}>Return</Action>
 }
 
-const activeByDue = (a,b) => (a.due || '').localeCompare(b.due || '')
+const activeByDue = (a,b) => loanSchedule(a.due,a.dueTime || '24:00').localeCompare(loanSchedule(b.due,b.dueTime || '24:00'))
 const requestMatch = (search,request) => matches(search,request.itemName,request.code,request.purpose,request.decision,request.notes)
 
 export function FacultyDashboard({ data, open }) {
-  const today = useToday()
+  const minute = useLoanClock()
   const requests = data.requests
   const active = requests.filter(request => request.status === 'Borrowed').sort(activeByDue)
   const recent = requests.filter(request => !request.forceDeleted)
   const metrics = [
     ['Pending requests',requests.filter(r => r.status === 'Pending').length,'clock','#loans','pending'],
     ['Active loans',active.length,'box','#active-loans',''],
-    ['Overdue loans',active.filter(r => loanStatus(r,today) === 'Overdue').length,'alert','#active-loans','danger'],
+    ['Overdue loans',active.filter(r => loanStatus(r,minute) === 'Overdue').length,'alert','#active-loans','danger'],
     ['Returned loans',requests.filter(r => r.status === 'Returned').length,'check','#history','positive'],
   ]
 
@@ -64,8 +53,8 @@ export function FacultyDashboard({ data, open }) {
         <a className="ws-btn" href="#active-loans">Active loans <Icon name="arrow" size={15}/></a>
       </header>
       <Table columns={['Equipment','Return date','Status','Action']} empty="You have no equipment to return."
-        rows={active.slice(0,5).map(request => [request._id,equipmentLabel(request),<Dates request={request} today={today}/>,
-          <LoanState request={request} today={today}/>,<ReturnAction request={request} open={open}/>])}/>
+        rows={active.slice(0,5).map(request => [request._id,equipmentLabel(request),<Dates request={request} minute={minute}/>,
+          <LoanState request={request} minute={minute}/>,<ReturnAction request={request} open={open}/>])}/>
     </section>
     <section className="faculty-card" aria-labelledby="faculty-recent">
       <header className="faculty-heading"><h2 id="faculty-recent">Recent requests</h2>
@@ -73,7 +62,7 @@ export function FacultyDashboard({ data, open }) {
       </header>
       <Table columns={['Equipment','Requested','Status']} empty="You haven’t requested equipment yet."
         rows={recent.slice(0,5).map(request => [request._id,equipmentLabel(request),time(request.createdAt),
-          <LoanState request={request} today={today}/>])}/>
+          <LoanState request={request} minute={minute}/>])}/>
     </section>
   </div>
 }
@@ -115,7 +104,7 @@ const closedStatuses = ['Returned','Rejected','Cancelled']
 export function FacultyRequests({ data, open }) {
   const [search,setSearch] = useState('')
   const [stage,setStage] = useState('All')
-  const today = useToday()
+  const minute = useLoanClock()
   const requests = data.requests.filter(request => !request.forceDeleted)
   const totals = Object.fromEntries(requestStages.map(({status}) => [
     status,status === 'All' ? requests.length : requests.filter(r => r.status === status).length,
@@ -133,8 +122,8 @@ export function FacultyRequests({ data, open }) {
       <div className="faculty-tools"><Search search={search} onChange={setSearch} placeholder="Search requests by equipment, ID or purpose"/></div>
       <Table columns={['Equipment','Proposed dates','Status','Purpose & decision','Actions']}
         empty="No requests match this view."
-        rows={visible.map(r => [r._id,equipmentLabel(r),<ItemLabel name={displayDate(r.start)} code={'Return by ' + displayDate(r.due)}/>,
-          <LoanState request={r} today={today}/>,<ItemLabel name={r.purpose} detail={r.decision || (r.status === 'Pending' && r.lastDelayAt ? 'Check your inbox for a delay update.' : '')}/>,
+        rows={visible.map(r => [r._id,equipmentLabel(r),<ItemLabel name={displayLoanSchedule(r.start,r.startTime)} code={'Return by ' + displayLoanSchedule(r.due,r.dueTime)}/>,
+          <LoanState request={r} minute={minute}/>,<ItemLabel name={r.purpose} detail={r.decision || (r.status === 'Pending' && r.lastDelayAt ? 'Check your inbox for a delay update.' : '')}/>,
           r.status === 'Pending' ? <div className="ws-actions">
             <Action onClick={() => open('edit-request',r)}>Edit</Action>
             <Action danger onClick={() => open('cancel-request',r)}>Cancel</Action>
@@ -144,11 +133,11 @@ export function FacultyRequests({ data, open }) {
 }
 
 export function FacultyActiveLoans({ data, open }) {
-  const today = useToday()
+  const minute = useLoanClock()
   const [filter,setFilter] = useState('all')
   const [search,setSearch] = useState('')
   const active = data.requests.filter(r => r.status === 'Borrowed').sort(activeByDue)
-  const visible = active.filter(r => (filter === 'all' || (filter === 'overdue' ? loanStatus(r,today) === 'Overdue' : r.due === today)) && requestMatch(search,r))
+  const visible = active.filter(r => (filter === 'all' || (filter === 'overdue' ? loanStatus(r,minute) === 'Overdue' : (r.due === minute.slice(0,10) && loanStatus(r,minute) === 'Borrowed'))) && requestMatch(search,r))
   return <div className="faculty-content">
     <div className="faculty-heading"><h2>Equipment to return</h2><p role="status">{visible.length} of {active.length} loans</p></div>
     <div className="faculty-tools">
@@ -159,7 +148,7 @@ export function FacultyActiveLoans({ data, open }) {
     </div>
     <Table columns={['Equipment','Return date','Status','Purpose','Action']}
       empty={active.length ? 'No loans match these filters.' : 'You have no active loans.'}
-      rows={visible.map(r => [r._id,equipmentLabel(r),<Dates request={r} today={today}/>,<LoanState request={r} today={today}/>,
+      rows={visible.map(r => [r._id,equipmentLabel(r),<Dates request={r} minute={minute}/>,<LoanState request={r} minute={minute}/>,
         <ItemLabel name={r.purpose} detail={r.forceDeleted ? 'Stockroom will record the return.' : ''}/>,<ReturnAction request={r} open={open}/>])}/>
   </div>
 }

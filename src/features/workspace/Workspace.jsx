@@ -3,7 +3,7 @@ import { AdminDashboard } from './AdminViews.jsx'
 import { ProfileSettings } from './ProfileSettings.jsx'
 import { FacultyInbox, useFacultyInbox } from './FacultyInbox.jsx'
 import { FacultyDashboard, FacultyEquipment, FacultyRequests, FacultyActiveLoans, FacultyHistory } from './FacultyViews.jsx'
-import { Action, ItemLabel, Search, Status, Table, TrackerCards, matches } from './WorkspaceUi.jsx'
+import { Action, ItemLabel, Search, Status, Table, TrackerCards, matches, reviewedBy, useLoanClock } from './WorkspaceUi.jsx'
 import { AdminDirectory } from './AdminDirectory.jsx'
 import { WorkspaceNavigation } from './WorkspaceNavigation.jsx'
 import { Icon } from '../../components/Icons.jsx'
@@ -14,7 +14,7 @@ import { inventoryStatuses, borrowingStatuses } from '../../../shared/report-opt
 import './reports.css'
 import { Editor, inventoryUnit } from './WorkspaceForms.jsx'
 import { describeMovement, historyGroups } from '../../../shared/stock-history.js'
-import { loanStatus, manilaDate, needsDeletionFollowUp } from '../../../shared/loan-status.js'
+import { displayLoanSchedule, loanStatus, needsDeletionFollowUp } from '../../../shared/loan-status.js'
 import './workspace.css'
 import './admin-history.css'
 import './loans.css'
@@ -121,14 +121,11 @@ const loanStages = [
 const loanLabels = Object.fromEntries(loanStages.map(({status,label}) => [status,label]))
 
 function LoanActions({ request, open, item }) {
-  const pending = request.status === 'Pending'
-  const borrowed = request.status === 'Borrowed'
+  const followUp = request.status === 'Borrowed' && needsDeletionFollowUp(request)
+  const mode = followUp ? 'return' : request.incident === 'Open' ? 'incident' : 'review'
   const reviewRecord = { ...request, unit:request.unit || item?.unit, available:item?.available }
   return <div className="ws-actions">
-    {(pending || borrowed) && !needsDeletionFollowUp(request) && <Action onClick={() => open('edit-request',reviewRecord)}>Edit</Action>}
-    {borrowed && needsDeletionFollowUp(request) && <Action onClick={() => open('return',request)}>Record return</Action>}
-    {pending && <Action onClick={() => open('review',reviewRecord)}>Review</Action>}
-    {request.incident === 'Open' && <Action onClick={() => open('incident',request)}>Review incident</Action>}
+    <Action onClick={() => open(mode,reviewRecord)}>Review</Action>
     {!request.forceDeleted && <Action danger onClick={() => open('delete-request',request)}>Delete</Action>}
   </div>
 }
@@ -137,25 +134,19 @@ function Loans({ data, open }) {
   const [filter, setFilter] = useState('')
   const [search, setSearch] = useState('')
   const [incidents, setIncidents] = useState(false)
-  const [today, setToday] = useState(manilaDate)
-  useEffect(() => {
-    const tick = () => setToday(manilaDate())
-    const timer = window.setInterval(tick, 30000)
-    window.addEventListener('focus',tick)
-    return () => { window.clearInterval(timer); window.removeEventListener('focus',tick) }
-  },[])
+  const minute = useLoanClock()
   const totals = Object.fromEntries(loanStages.map(({status}) => [status,0]))
   const requests = data.requests.filter(request => !request.forceDeleted)
   const followUps = data.requests.filter(needsDeletionFollowUp)
   let openIncidents = 0
   for (const request of requests) {
-    const status = loanStatus(request,today)
+    const status = loanStatus(request,minute)
     if (Object.hasOwn(totals,status)) totals[status]++
     if (request.incident === 'Open') openIncidents++
   }
   const inventoryById = new Map(data.items.map(item => [item._id,item]))
   const showingFollowUps = filter === 'Deletion follow-up'
-  const matchingStatus = showingFollowUps ? followUps : requests.filter(r => !filter || loanStatus(r,today) === filter)
+  const matchingStatus = showingFollowUps ? followUps : requests.filter(r => !filter || loanStatus(r,minute) === filter)
   const visible = matchingStatus.filter(r => (!incidents || r.incident === 'Open')
     && matches(search,r.faculty,r.itemName,r.code,r.purpose))
   const hasFilters = Boolean(search.trim() || incidents)
@@ -183,10 +174,10 @@ function Loans({ data, open }) {
         <p className="ws-hint">Automatic overdue emails are awaiting EmailJS setup.</p>}
     <Table columns={['Request','Loan dates','Status','Review & return','Actions']} empty={matchingStatus.length ? 'No requests match these filters.' : 'No requests in this view yet.'}
       rows={visible.map(r=>[r._id,<ItemLabel name={r.itemName + ' × ' + r.quantity} code={r.code + ' · ' + r.faculty} detail={r.purpose}/>,
-        <ItemLabel name={r.start} code={'Due ' + r.due}/>,<Status label={loanLabels[loanStatus(r,today)]}>{loanStatus(r,today)}</Status>,
-        <div className="ws-record">{r.reviewedBy && <small>Reviewed by {r.reviewedBy}</small>}{r.decision && <small>{r.decision}</small>}
+        <ItemLabel name={displayLoanSchedule(r.start,r.startTime)} code={'Due ' + displayLoanSchedule(r.due,r.dueTime)}/>,<Status label={loanLabels[loanStatus(r,minute)]}>{loanStatus(r,minute)}</Status>,
+        <div className="ws-record">{reviewedBy(r) && <small>Reviewed by {reviewedBy(r)}</small>}{r.decision && <small>{r.decision}</small>}
           {r.status === 'Pending' && r.lastDelayAt && <small>Delay notice sent {time(r.lastDelayAt)}</small>}
-          {loanStatus(r,today) === 'Overdue' && r.overdueEmail?.due === r.due && r.overdueEmail.sentAt && <small>Overdue reminder sent {time(r.overdueEmail.sentAt)}</small>}
+          {loanStatus(r,minute) === 'Overdue' && r.overdueEmail?.due === r.due && (r.overdueEmail.dueTime || '') === (r.dueTime || '') && r.overdueEmail.sentAt && <small>Overdue reminder sent {time(r.overdueEmail.sentAt)}</small>}
           {r.forceDeleted && <small>Request force deleted</small>}
           {r.borrowerDeletedAt && <small>Borrower account deleted</small>}
           {r.returnedAt && <small>Returned {time(r.returnedAt)} · {r.damaged} damaged · {r.missing} missing</small>}{r.notes && <small>{r.notes}</small>}
@@ -530,7 +521,7 @@ export default function Workspace() {
   useEffect(()=>{ document.title = title + ' | Stockroom' },[title])
   async function save(path,body) {
     await request(path,body)
-    const messages = { account: 'Account saved', 'deactivate-account':'Account deactivated', 'delete-account':'Account deleted', directory: 'Directory updated', item: 'Inventory item saved', movement: 'Stock movement recorded', retire: 'Item moved to archive', borrow: 'Request submitted', review: body.action === 'delay' ? 'Faculty update sent' : 'Decision saved and faculty notified', return: 'Return recorded', incident: 'Incident reviewed', 'edit-request': 'Request updated', 'cancel-request': 'Request cancelled', 'delete-request': 'Request deleted' }
+    const messages = { account: 'Account saved', 'deactivate-account':'Account deactivated', 'delete-account':'Account deleted', directory: 'Directory updated', item: 'Inventory item saved', movement: 'Stock movement recorded', retire: 'Item moved to archive', borrow: 'Request submitted', review: body.action === 'delay' ? 'Faculty update sent' : body.action === 'update' ? 'Request updated' : 'Decision saved and faculty notified', return: 'Return recorded', incident: 'Incident reviewed', 'edit-request': 'Request updated', 'cancel-request': 'Request cancelled', 'delete-request': 'Request deleted' }
     setEditor(null)
     if (['item','retire'].includes(editor.mode)) {
       const action = editor.mode === 'retire' ? 'deleted' : body.id ? 'updated' : 'added'

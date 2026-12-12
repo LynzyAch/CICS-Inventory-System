@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Icon } from '../../components/Icons.jsx'
 import { sendSupportEmail } from '../../lib/support-email.js'
 
 export const accessCopy = {
@@ -16,10 +17,19 @@ export function accessLink(mode) {
   return '/login' + (query.size ? '?' + query : '')
 }
 
-export function AccessInput({ name, label, type = 'text', ...props }) {
+export function AccessInput({ name, label, type = 'text', reveal = false, ...props }) {
+  const [visible,setVisible] = useState(false)
+  const inputId = 'access-' + name
   return <div className="auth-field">
-    <label htmlFor={'access-' + name}>{label}</label>
-    <div className="auth-input-wrap"><input id={'access-' + name} name={name} type={type} autoComplete="off" required {...props} /></div>
+    <label htmlFor={inputId}>{label}</label>
+    <div className="auth-input-wrap">
+      <input id={inputId} name={name} type={visible ? 'text' : type} autoComplete="off"
+        autoCapitalize={reveal ? 'none' : undefined} spellCheck={reveal ? false : undefined} required {...props}/>
+      {reveal && <button className="auth-password-toggle" type="button" aria-controls={inputId}
+        aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()} onClick={() => setVisible(!visible)}>
+        <Icon name={visible ? 'eye-off' : 'eye'} size={20}/>
+      </button>}
+    </div>
   </div>
 }
 
@@ -76,8 +86,8 @@ export function AccountAccessForm({ mode }) {
       {mode === 'forgot' ? <div className="auth-field"><label htmlFor="access-reason">Reason</label>
         <textarea id="access-reason" name="reason" rows={4} maxLength={2000} required placeholder="Describe the issue. Leave out passwords and recovery codes." />
       </div> : <>
-        <AccessInput name="password" type="password" label={mode === 'register' ? 'Create password' : 'New password'} minLength={6} maxLength={256} placeholder="At least 6 characters" />
-        <AccessInput name="confirmPassword" type="password" label="Confirm password" minLength={6} maxLength={256} />
+        <AccessInput name="password" type="password" reveal={mode === 'register'} label={mode === 'register' ? 'Create password' : 'New password'} minLength={6} maxLength={256} placeholder="At least 6 characters" />
+        <AccessInput name="confirmPassword" type="password" reveal={mode === 'register'} label="Confirm password" minLength={6} maxLength={256} />
       </>}
     </fieldset>
     {error && <p className="auth-error" role="alert">{error}</p>}

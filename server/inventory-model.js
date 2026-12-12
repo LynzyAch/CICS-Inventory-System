@@ -1,4 +1,5 @@
 import { ObjectId } from 'mongodb'
+import { manilaMinute } from '../shared/loan-status.js'
 
 export function fail(status, message, publicCode) {
   throw Object.assign(new Error(message), { publicStatus:status, publicCode })
@@ -34,11 +35,31 @@ export function date(value) {
   return value
 }
 
-export function loanDates(body) {
+function loanTime(value,label) {
+  if (value == null) return undefined
+  if (typeof value !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) fail(400, 'Enter a valid ' + label + ' time.')
+  return value
+}
+
+export function loanDates(body, { pickupLocked = false } = {}) {
   const start = date(body.start)
   const due = date(body.due)
-  if (due < start) fail(400, 'The return date must be on or after the pickup date.')
-  return { start, due }
+  const startTime = loanTime(body.startTime,'pickup')
+  const dueTime = loanTime(body.dueTime,'return')
+  if (!pickupLocked && Boolean(startTime) !== Boolean(dueTime)) fail(400, 'Enter both pickup and return times.')
+  if (due < start || (due === start && startTime && dueTime && dueTime <= startTime)) {
+    fail(400, 'Choose a return deadline after the pickup time.')
+  }
+  return { start, due, ...(startTime && { startTime }), ...(dueTime && { dueTime }) }
+}
+
+export function overdueLoanSchedule(now) {
+  const minute = manilaMinute(now)
+  const today = minute.slice(0,10)
+  return { $or:[
+    { due:{ $gte:'0001-01-01', $lt:today } },
+    { due:today, dueTime:{ $gte:'00:00', $lte:minute.slice(11) } },
+  ] }
 }
 
 export function itemState(item) {
@@ -84,6 +105,8 @@ export async function setup(db) {
     db.collection('InventoryDirectory').createIndex({ kind: 1, key: 1 }, { unique: true }),
     db.collection('StockRequests').createIndex({ facultyId: 1, createdAt: -1 }),
     db.collection('FacultyInbox').createIndex({ facultyId: 1, createdAt: -1, _id: -1 }),
+    db.collection('FacultyInbox').createIndex({ facultyId:1, requestId:1, deadline:1 },
+      { unique:true, partialFilterExpression:{ deadline:{ $exists:true } } }),
     db.collection('StockRequests').createIndex({ itemId: 1, status: 1 }),
     db.collection('StockRequests').createIndex({ status:1, due:1, _id:1 }),
     db.collection('InventoryTransactions').createIndex({ at: -1 }),

@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import express from 'express'
-import { MongoClient } from 'mongodb'
+import { MongoClient, ObjectId } from 'mongodb'
 import { createAuthenticationApi } from './authentication-api.js'
 import { hashPassword } from './authentication-store.js'
 import { sendNextOverdueReminder } from './overdue-reminders.js'
+import { manilaMinute } from '../shared/loan-status.js'
 
 test('college inventory workflows on an isolated MongoDB database', { timeout: 360000 }, async t => {
   const uri = process.env.MONGODB_URI
@@ -106,6 +107,15 @@ test('college inventory workflows on an isolated MongoDB database', { timeout: 3
     assert.equal(await sweep('2026-12-11T16:00:00Z'),'skipped')
     assert.equal(await sweep('2026-12-11T16:01:00Z'),'empty')
     assert.equal(messages.length,3)
+
+    await requests.updateOne({ _id:loans[0] },{ $set:{ facultyId:String(faculty[0]), due:'2026-12-12', dueTime:'10:30' } })
+    assert.equal(await sweep('2026-12-12T02:29:59Z'),'empty')
+    assert.equal(await sweep('2026-12-12T02:30:00Z'),'sent')
+    assert.equal(messages[3].due_date,'2026-12-12 10:30')
+    await requests.updateOne({ _id:loans[0] },{ $set:{ dueTime:'11:45' } })
+    assert.equal(await sweep('2026-12-12T03:44:59Z'),'empty')
+    assert.equal(await sweep('2026-12-12T03:45:00Z'),'sent')
+    assert.equal(messages[4].due_date,'2026-12-12 11:45')
   })
 
   await t.test('valid sessions, all three roles and Admin account management', async () => {
@@ -189,6 +199,12 @@ test('college inventory workflows on an isolated MongoDB database', { timeout: 3
     assert.deepEqual(results.map(r=>r.httpStatus).sort(),[200,409])
     if (results[1].httpStatus === 200) [loan,pending] = [pending,loan]
     const view = await workspace('admin')
+    const approved = view.requests.find(record => record._id === loan)
+    const reviewerRole = results[1].httpStatus === 200 ? 'admin' : 'custodian'
+    const reviewer = view.accounts.find(account=>account.role === reviewerRole)
+    assert.equal(approved.reviewedBy,reviewer.email)
+    assert.equal(approved.reviewedByName,reviewer.fullName)
+    assert.equal(approved.reviewedByRole,reviewerRole)
     assert.equal(view.items[0].available,0)
     assert.equal(view.items[0].borrowed,2)
     await stock('admin','admin-items',{ ...details(), id:item, quantity:0, condition:'available',
@@ -220,6 +236,9 @@ test('college inventory workflows on an isolated MongoDB database', { timeout: 3
     const review = { action:'approve', start:day, due:'2099-12-31' }
     await stock('faculty','requests/' + loanTwo + '/review',review,403)
     await stock('admin','requests/' + loanTwo + '/review',review)
+    const approved = (await workspace('custodian')).requests.find(record => record._id === loanTwo)
+    assert.equal(approved.reviewedBy,(await call('admin','auth/session')).user.email)
+    assert.equal(approved.reviewedByRole,'admin')
     await stock('faculty','requests/' + loanTwo + '/return',{damaged:0,missing:1,notes:'Missing during return'})
     await stock('admin','requests/' + loanTwo + '/incident',{fineCents:0,reason:'Fine waived'})
     const report = await stock('admin','reports?type=inventory')
@@ -520,6 +539,8 @@ test('college inventory workflows on an isolated MongoDB database', { timeout: 3
     state = await workspace('new')
     const approved = state.requests.find(r => r._id === mine)
     assert.deepEqual([approved.status,approved.quantity,approved.due,approved.requested],['Borrowed',2,next.due,revisedOriginal])
+    const { profile:reviewer } = await workspace('custodian')
+    assert.deepEqual([approved.reviewedBy,approved.reviewedByName,approved.reviewedByRole],[reviewer.email,reviewer.fullName,'custodian'])
     assert.equal(state.items.find(i => i._id === equipment).available,1)
     assert.equal(state.transactions.find(t => String(t.requestId) === mine).quantity,2)
     messages = (await stock('new','inbox')).messages.filter(m => m.requestId === mine)
@@ -532,6 +553,13 @@ test('college inventory workflows on an isolated MongoDB database', { timeout: 3
     const read = (await stock('new','inbox/' + delay._id + '/read',{})).readAt
     assert.ok(read)
     assert.equal((await stock('new','inbox/' + delay._id + '/read',{})).readAt,read)
+    const deleteDelay = 'inbox/' + delay._id + '/delete'
+    await stock('inboxOther',deleteDelay,{},404)
+    await stock('admin',deleteDelay,{},403)
+    assert.equal((await stock('new',deleteDelay,{})).deleted,true)
+    assert.equal((await stock('new',deleteDelay,{})).deleted,true)
+    await stock('new','inbox/' + delay._id + '/read',{},404)
+    assert.deepEqual((await stock('new','inbox')).messages.filter(m=>m.requestId === mine).map(m=>m.type),['Approved','Updated'])
     const prefix = 'requests/' + mine
     await stock('custodian',prefix + '/return',{ damaged:0,missing:0 },409)
     await stock('custodian',prefix + '/delete',{ force:true })
@@ -543,6 +571,51 @@ test('college inventory workflows on an isolated MongoDB database', { timeout: 3
     assert.equal(afterReturn.requests.find(r => r._id === mine).fineCents,1000)
     assert.ok(afterReturn.transactions.some(t => t.requestId === mine && t.type === 'DAMAGE' && t.actorId !== t.facultyId))
     assert.deepEqual((await stock('new','inbox')).messages.filter(m => m.requestId === mine).slice(0,1).map(m => m.reviewerRole),['custodian'])
+  })
+
+  await t.test('faculty schedules preserve times and overdue inbox notices stay private and unique', async () => {
+    const { id:equipment } = await stock('admin','items',{ ...details(),code:'QA-TIMED',quantity:1 })
+    const terms = { start:day, startTime:'09:15', due:day, dueTime:'10:45', quantity:1, purpose:'Timed lab' }
+    const submit = (changes,status) => stock('inboxOther','requests',{ itemId:equipment,...terms,...changes },status)
+    await submit({ dueTime:'25:00' },400)
+    await submit({ dueTime:'09:15' },400)
+    await submit({ dueTime:undefined },400)
+    const { id:requestId } = await submit({})
+    const path = 'requests/' + requestId
+    await stock('inboxOther',path + '/edit',{ ...terms, dueTime:'10:55', status:'Pending', previous:{...terms,dueTime:'11:00'} },409)
+    await stock('inboxOther',path + '/edit',{ ...terms, dueTime:'10:55', status:'Pending', previous:terms })
+    const modified = { ...terms,dueTime:'10:55' }
+    await stock('custodian',path + '/review',{ action:'approve',previous:terms },409)
+    await stock('custodian',path + '/review',{ action:'approve',previous:modified,dueTime:'11:30' })
+    const confirmed = (await workspace('inboxOther')).requests.find(r => r._id === requestId)
+    assert.equal(confirmed.startTime,'09:15')
+    assert.equal(confirmed.dueTime,'11:30')
+    assert.equal(confirmed.requested.dueTime,'10:55')
+    const inbox = async actor => (await stock(actor,'inbox')).messages.filter(m => m.requestId === requestId)
+    assert.deepEqual((await inbox('inboxOther')).map(m=>m.type),['Approved'])
+
+    const requests = db.collection('StockRequests')
+    const overdueAt = manilaMinute(Date.now() - 60000)
+    const overdueSchedule = { due:overdueAt.slice(0,10), dueTime:overdueAt.slice(11) }
+    await requests.updateOne({ _id:new ObjectId(requestId) },{ $set:overdueSchedule })
+    const parallel = await Promise.all([inbox('inboxOther'),inbox('inboxOther')])
+    const reminders = parallel.map(messages=>messages.filter(m=>m.type === 'Overdue'))
+    assert.deepEqual(reminders.map(list=>list.length),[1,1])
+    const [reminder] = reminders[0]
+    assert.equal(reminders[1][0]._id,reminder._id)
+    assert.equal(reminder.terms.dueTime,overdueSchedule.dueTime)
+    assert.equal(reminder.reviewerRole,'system')
+    assert.equal((await inbox('new')).length,0)
+    await stock('new','inbox/' + reminder._id + '/read',{},404)
+    await stock('inboxOther','inbox/' + reminder._id + '/read',{})
+    assert.ok((await inbox('inboxOther')).find(m=>m._id === reminder._id).readAt)
+    const report = await stock('admin','reports?type=borrowing&status=Overdue')
+    assert.ok(report.rows.some(row=>row[1] === 'QA-TIMED' && row[6] === overdueAt.replace('T',' ')))
+    assert.equal((await stock('inboxOther','inbox/' + reminder._id + '/delete',{})).deleted,true)
+    assert.deepEqual((await inbox('inboxOther')).map(m=>m.type),['Approved'])
+    assert.equal((await requests.findOne({_id:new ObjectId(requestId)})).status,'Borrowed')
+    await stock('inboxOther',path + '/return',{ damaged:0,missing:0 })
+    assert.deepEqual((await inbox('inboxOther')).map(m=>m.type),['Approved'])
   })
 
   await t.test('Admins confirm account lifecycle changes, revoke sessions and preserve loan history', async () => {

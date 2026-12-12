@@ -2,6 +2,7 @@
 .inbox-message,.loan-review-summary { padding:clamp(12px,2vw,19px); border:1px solid var(--line); border-radius:12px; background:#101c2c; }
 .inbox-message { display:grid; gap:9px; min-width:0; }
 .inbox-message[data-unread="true"] { border-inline-start:3px solid var(--cyan); }
+.inbox-message[data-type="Overdue"][data-unread="true"] { border-inline-start-color:var(--danger); }
 .inbox-message-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
 .inbox-message-heading > div { min-width:0; overflow-wrap:anywhere; }
 .inbox-message h3,.loan-review-summary h3 { color:var(--ink); font-size:1.02rem; font-weight:730; }

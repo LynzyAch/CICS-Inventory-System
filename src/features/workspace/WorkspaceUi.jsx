@@ -1,4 +1,17 @@
+import { useEffect, useState } from 'react'
+import { manilaMinute } from '../../../shared/loan-status.js'
 import { Icon } from '../../components/Icons.jsx'
+
+export function useLoanClock() {
+  const [minute,setMinute] = useState(manilaMinute)
+  useEffect(() => {
+    const update = () => setMinute(manilaMinute())
+    const timer = window.setInterval(update,10000)
+    window.addEventListener('focus',update)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus',update) }
+  },[])
+  return minute
+}
 
 export function Table({ columns, rows, empty, report = false }) {
   if (!rows.length) return <div className="ws-empty"><Icon name="box" size={27}/><p>{empty}</p></div>
@@ -12,6 +25,11 @@ export function Status({ children, label = children }) {
 }
 export function ItemLabel({ name, code, detail }) {
   return <div className="ws-record"><strong>{name}</strong>{code && <small>{code}</small>}{detail && <small>{detail}</small>}</div>
+}
+export function reviewedBy({ reviewedBy,reviewedByName,reviewedByRole }) {
+  const name = reviewedByName || reviewedBy
+  const role = { admin:'Admin',custodian:'Custodian' }[reviewedByRole]
+  return name && (role ? name + ' (' + role + ')' : name)
 }
 const actionIcons = { Approve: 'check', Deactivate: 'lock', Recovery: 'lock', Edit: 'edit', Stock: 'layers', Delete: 'archive', Request: 'plus', Cancel: 'close', Review: 'clipboard', Return: 'return', 'Record return':'return', 'Review incident': 'alert' }
 export function Action({ children, onClick, danger, disabled, title }) {

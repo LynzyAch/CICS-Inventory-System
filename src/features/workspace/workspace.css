@@ -270,12 +270,12 @@
 .ws-dialog > form { display: grid; grid-template-rows: auto minmax(0,1fr) auto; max-height: calc(100dvh - 26px); }
 .inventory-details > summary { cursor: pointer; color: var(--cyan); }
 .inventory-details > .ws-field, .inventory-details > .ws-choices { margin-top: 10px; }
-.ws-dialog header, .ws-dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px clamp(13px,2.3vw,22px); }
-.ws-dialog header { border-bottom: 1px solid var(--line); background: linear-gradient(125deg,#5489ab2f,transparent); }
+.ws-dialog header, .ws-dialog footer { align-items: center; padding: 11px clamp(13px,2.3vw,22px); }
+.ws-dialog header { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); background: linear-gradient(125deg,#5489ab2f,transparent); }
 .ws-dialog header div { min-width: 0; overflow-wrap: anywhere; }
 .ws-dialog h2 { font-size: clamp(1.12rem,2.5vw,1.45rem); line-height: 1.2; font-weight: 750; }
 .ws-dialog header p { margin-top: .25rem; color: var(--muted); font-size: .83rem; }
-.ws-dialog footer { justify-content: flex-end; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.ws-dialog footer { justify-content: flex-end; border-top: 1px solid var(--line); }
 .ws-close { border: 1px solid var(--line); flex: none; }
 .ws-fields { min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; gap: 12px; padding: 15px clamp(13px,2.3vw,22px); }
 .ws-field { display: grid; min-width: 0; gap: 5px; }
@@ -293,7 +293,6 @@
   box-shadow: var(--shadow);
   font-family: inherit;
 }
-.stockroom-alert .stockroom-sign-out-actions { flex-wrap: wrap; gap: 10px; }
 .stockroom-alert .swal2-html-container { color: var(--muted); }
 .stockroom-alert :is(.swal2-confirm,.swal2-cancel) { min-height: 44px; border: 1px solid var(--line); padding: .5rem .9rem; border-radius: 8px; font-weight: 690; }
 .stockroom-alert .swal2-confirm { background: var(--cyan); border-color: var(--cyan-bright); color: #101a26; }
@@ -344,6 +343,8 @@
 }
 @media (max-width: 460px) {
   .ws-dialog { inset: auto 0 0; margin: 0 auto; width: 100%; border-radius: 16px 16px 0 0; border-bottom: 0; }
+  .ws-dialog[data-mode="borrow"] { position: fixed; inset: 0; margin: auto;
+    width: calc(100% - 20px); border: 1px solid var(--edge); border-radius: var(--radius); }
   .ws-dialog footer { padding-bottom: max(11px,env(safe-area-inset-bottom)); }
   .ws-pair { grid-template-columns: minmax(0,1fr); }
 }

@@ -73,9 +73,9 @@ The three-second responsiveness target must be assessed on the school's network 
 
 Visitors register from **Sign up**. An Admin opens **Accounts → Approve**, verifies the applicant, selects a role, and activates the account. Existing email-only accounts receive a username based on their email local part. Admins can see and edit usernames in Accounts.
 
-**Forgot password** sends the registered email and reason to the recovery inbox through EmailJS. After verifying the request, an Admin uses **Accounts → Recovery** to generate a 30-minute single-use code and replies to the account’s registered email address. The user opens **Forgot password → Enter recovery code** to choose a new password. A successful reset invalidates previous sessions.
+**Forgot password** asks for the registered email and sends a request to the recovery inbox through EmailJS. After verifying the request, an Admin uses **Accounts → Recovery** to generate a 30-minute single-use code and replies to the registered address. Stockroom opens the reset form after the request is sent. A user who already received a code can go straight to the reset form with **I have a code**. A successful reset invalidates previous sessions.
 
-The landing page **Contact & support** form uses the separate general-contact EmailJS service and template. Keep the two service/template pairs and shared public key in the project's `.env.local`. In each EmailJS template, set **To Email** to the intended department inbox and **Reply-To** to `{{reply_to}}`. For recovery email, the supplied template's screenshot block can be removed because the form collects only email and reason.
+The landing page **Contact & support** form uses the separate general-contact EmailJS service and template. Keep the two service/template pairs and shared public key in the project's `.env.local`. In each EmailJS template, set **To Email** to the intended department inbox and **Reply-To** to `{{reply_to}}`. For recovery email, the supplied template's screenshot block can be removed because the form collects only the registered email.
 
 ## Overdue notices and email reminders
 

@@ -320,7 +320,7 @@ export function Editor({ mode, record: r, directory, role, save, close }) {
             <a className="ws-btn" href={'mailto:' + encodeURIComponent(recovery.email).replace('%40', '@') +
               '?subject=Stockroom%20password%20recovery&body=' + encodeURIComponent(
                 'Your one-time Stockroom recovery code is ' + recovery.code +
-                '. It expires in 30 minutes. On the Stockroom sign-in page, choose Forgot password, then Enter recovery code to set your new password.'
+                '. It expires in 30 minutes. On the Stockroom sign-in page, choose Forgot password, then I have a code to set your new password.'
               )}>Open reply draft</a>
           </> : <p>Creating a code replaces any earlier code for this account.</p>}
         </div>}

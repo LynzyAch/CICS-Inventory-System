@@ -9,7 +9,7 @@ export async function sendSupportEmail(kind, fields) {
   if (!service || !template || !publicKey) throw new Error('Email support is currently unavailable.')
   const email = fields.email.trim()
   const params = kind === 'recovery'
-    ? { name: email, reply_to: email, issue_category: 'Password recovery', message: fields.reason.trim(), image_url: '' }
+    ? { name: email, reply_to: email, issue_category: 'Password recovery', message: 'Please verify this request and send a Stockroom password reset code to the registered email address.', image_url: '' }
     : { name: fields.name.trim(), email, reply_to: email, subject: fields.subject.trim(), message: fields.message.trim(), time: new Date().toISOString() }
   if (Object.entries(params).some(([key, value]) => key !== 'image_url' && !value)) throw new Error('Please complete every field.')
   let response

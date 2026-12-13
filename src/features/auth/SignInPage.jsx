@@ -43,6 +43,7 @@ export default function AuthenticationScreen() {
   const destination = Object.hasOwn(linkTargets, next) ? linkTargets[next] : '/workspace'
   const form = useRef(null)
   const roleCheck = useRef(null)
+  const [recoveryEmail,setRecoveryEmail] = useState('')
   const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
   const [role, setRole] = useState('')
@@ -101,6 +102,11 @@ export default function AuthenticationScreen() {
       window.removeEventListener('pageshow', onPageShow)
     }
   }, [cancelRoleCheck, destination, mode, switchingAccount])
+
+  function onRequestCode(email) {
+    history.replaceState(history.state,'',accessLink('reset'))
+    setRecoveryEmail(email)
+  }
 
   function onCredentialsChange() {
     cancelRoleCheck()
@@ -225,12 +231,12 @@ export default function AuthenticationScreen() {
             </button>
           </form> : mode === 'admin-invite'
             ? <AdminInvitationForm recovery={query.get('intent') === 'recovery'}/>
-            : <AccountAccessForm mode={mode} />}
+            : <AccountAccessForm mode={mode} recoveryEmail={recoveryEmail} onRequestCode={onRequestCode}/>}
           <nav className="auth-links" aria-label="Account access">
             {mode === 'admin-invite' && <a href="/login?switch=1">Back to sign in</a>}
-            {mode !== 'login' && mode !== 'admin-invite' && <a href={accessLink('login')}>Sign in</a>}
+            {mode !== 'login' && mode !== 'admin-invite' && <a href={accessLink('login')}>Back to sign in</a>}
             {mode === 'login' && <><a href={accessLink('register')}>Sign up</a><a href={accessLink('forgot')}>Forgot password?</a></>}
-            {mode === 'forgot' && <a href={accessLink('reset')}>Enter recovery code</a>}
+            {mode === 'forgot' && <a href={accessLink('reset')}>I have a code</a>}
             {mode === 'reset' && <a href={accessLink('forgot')}>Request a new code</a>}
           </nav>
         </section>
